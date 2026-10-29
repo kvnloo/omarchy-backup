@@ -1,6 +1,6 @@
 # Notifications & Notices
 
-Notifications from apps and from Omarchy itself land in the top-right corner of the focused display. Notices are notifications you ask for with a hotkey: the date and time, battery status, and current weather.
+Notifications from apps and from Omarchy itself follow the bar on the focused display: top-right with a top bar, bottom-left with a left bar, and bottom-right with a bottom or right bar. Bottom notifications stack upward. Notices are notifications you ask for with a hotkey: the date and time, battery status, and current weather.
 
 ## Notifications
 
