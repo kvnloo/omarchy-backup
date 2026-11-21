@@ -713,7 +713,11 @@ Panel {
             foreground: root.bar.foreground
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
-            onHovered: function(on) { if (on) root.setHeaderCursor() }
+            onHovered: function(on) {
+              Cursor.applyHover(on, powerSwitch.hasCursor, function() {
+                root.setHeaderCursor()
+              }, function() { root.cursorActive = false })
+            }
             onToggled: root.toggleBluetooth()
 
             PanelToolTip {
@@ -918,6 +922,13 @@ Panel {
     readonly property bool showForgetButton: forgetAvailable && (rowMouse.containsMouse || rowSelected)
 
     hasCursor: rowSelected && !root.actionFocused
+    onHovered: function(isHovered) {
+      if (isHovered) return
+      if (row.hasCursor || (row.rowSelected && root.actionFocused)) {
+        root.cursorActive = false
+        root.actionFocused = false
+      }
+    }
     current: isConnected
     foreground: root.bar.foreground
     fill: root.hoverFill
