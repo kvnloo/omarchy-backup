@@ -215,9 +215,11 @@ if apple_silicon or intel_macbook_pro() then
     if output == "" then
       -- Keep the catch-all intact for external displays and copy its options
       -- only for panels that don't already have a more specific rule.
-      for port in pairs(ports) do
-        if not has_specific_rule(port) then
-          apply_panel_rule(rule, port, chosen[""] or "edid")
+      -- Keep the fallback selector distinct from both connector rules and
+      -- description copies. Hyprland merges fields for identical selectors.
+      for port, description in pairs(ports) do
+        if description.full and not has_specific_rule(port) then
+          apply_panel_rule(rule, "desc: " .. description.full, chosen[""] or "edid")
         end
       end
     elseif prefix and chosen[output] == nil then

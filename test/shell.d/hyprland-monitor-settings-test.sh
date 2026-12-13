@@ -226,10 +226,28 @@ o.shell_succeeds = function(command)
   return false
 end
 local monitor = hl.monitor
+local panel = "Apple Computer Inc Color LCD"
+local function effective_rule(port, description, full)
+  local fallback
+  for i = #applied, 1, -1 do
+    local rule = applied[i]
+    local prefix = rule.output:match("^desc:%s*(.-)%s*$")
+    -- Hyprland takes the last matching named rule before falling back to "".
+    if rule.output == port or (prefix and
+      (description:sub(1, #prefix) == prefix or full:sub(1, #prefix) == prefix)) then
+      return rule
+    end
+    if rule.output == "" then fallback = fallback or rule end
+  end
+  return fallback
+end
+local function effective_panel_rule()
+  return effective_rule("eDP-1", panel, panel .. "  (eDP-1)")
+end
 require("default.hypr.wide-gamut")
 hl.monitor({ output = "", mode = "preferred", position = "auto", scale = "auto" })
 check(applied[1].output == "" and applied[1].cm == nil, "leaves the catch-all rule unchanged")
-check(#applied == 2 and applied[2].output == "eDP-1" and applied[2].cm == "edid"
+check(#applied == 2 and applied[2] == effective_panel_rule() and applied[2].cm == "edid"
   and applied[2].mode == "preferred" and applied[2].bitdepth == nil, "defaults only the internal P3 panel to EDID color")
 hl.monitor({ output = "DP-1", scale = 2 })
 hl.monitor({ output = "eDP-2", scale = 2 })
@@ -249,16 +267,6 @@ hl.monitor({ output = "", mode = "preferred", position = "auto", scale = "auto" 
 hl.monitor({ output = "desc:Apple Computer Inc Color LCD", scale = 1.5, cm = "srgb" })
 hl.monitor({ output = "", mode = "preferred", position = "auto", scale = 1 })
 plug("eDP-1", "", { description = "Apple Computer Inc Color LCD" })
-local function effective_panel_rule()
-  local effective
-  for _, rule in ipairs(applied) do
-    -- Hyprland takes the last matching named rule before falling back to "".
-    if rule.output == "eDP-1" or rule.output == "desc:" .. monitors[1].description then
-      effective = rule
-    end
-  end
-  return effective
-end
 local effective = effective_panel_rule()
 check(effective and effective.scale == 1.5 and effective.cm == "srgb",
   "keeps the description rule ahead of a later catch-all on cold startup")
@@ -274,21 +282,6 @@ plug("eDP-1", "", { description = "Apple Computer Inc Color LCD" })
 effective = effective_panel_rule()
 check(effective and effective.scale == 2 and effective.cm == "edid",
   "applies a later catch-all to the panel when the description rule is for an external display")
-
-local panel = "Apple Computer Inc Color LCD"
-local function effective_rule(port, description, full)
-  local fallback
-  for i = #applied, 1, -1 do
-    local rule = applied[i]
-    local prefix = rule.output:match("^desc:%s*(.-)%s*$")
-    if rule.output == port or (prefix and
-      (description:sub(1, #prefix) == prefix or full:sub(1, #prefix) == prefix)) then
-      return rule
-    end
-    if rule.output == "" then fallback = fallback or rule end
-  end
-  return fallback
-end
 
 local errors = {}
 for _, discovered in ipairs({ false, true }) do
@@ -313,7 +306,7 @@ for _, discovered in ipairs({ false, true }) do
     elseif case.then_description then
       hl.monitor({ output = "desc:" .. panel, scale = 2 })
     end
-    local rule = effective_rule("eDP-1", panel, panel .. "  (eDP-1)")
+    local rule = effective_panel_rule()
     if rule.cm ~= case.expected or rule.scale ~= case.scale then
       errors[#errors + 1] = case.name .. " (discovered=" .. tostring(discovered) .. "): got " ..
         tostring(rule.cm) .. " at scale " .. tostring(rule.scale)
@@ -326,5 +319,39 @@ for _, discovered in ipairs({ false, true }) do
   end
 end
 check(#errors == 0, table.concat(errors, "\n"))
+
+local function connector_rule(wrap, discovered, transform)
+  applied, monitors = {}, {}
+  hl.monitor = function(rule)
+    -- Hyprland merges by exact selector, then moves that rule to the end.
+    for i, previous in ipairs(applied) do
+      if previous.output == rule.output then
+        for key, value in pairs(table.remove(applied, i)) do
+          if rule[key] == nil then rule[key] = value end
+        end
+        break
+      end
+    end
+    monitor(rule)
+  end
+  if discovered then plug("eDP-1", "", { description = panel }) end
+  if wrap then
+    package.loaded["default.hypr.wide-gamut"] = nil
+    require("default.hypr.wide-gamut")
+  end
+  hl.monitor({ output = "", mode = "preferred", position = "auto", scale = "auto", transform = 1 })
+  hl.monitor({ output = "eDP-1", scale = 2, transform = transform })
+  return effective_panel_rule()
+end
+
+for _, discovered in ipairs({ false, true }) do
+  for _, port_transform in ipairs({ false, 3 }) do
+    local base = connector_rule(false, discovered, port_transform or nil)
+    local actual = connector_rule(true, discovered, port_transform or nil)
+    check(actual.scale == base.scale and (actual.transform or 0) == (base.transform or 0) and actual.cm == "edid",
+      "keeps connector rotation at scale 2 (discovered=" .. tostring(discovered) ..
+      "): expected " .. tostring(base.transform or 0) .. ", got " .. tostring(actual.transform or 0))
+  end
+end
 ' || fail "Intel MacBook Pro P3 panels get EDID color"
 pass "Intel MacBook Pro P3 panels get EDID color"
