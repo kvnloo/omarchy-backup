@@ -178,13 +178,13 @@ if apple_silicon or intel_macbook_pro() then
     return chosen[""] or "edid"
   end
 
-  local function apply_panel_rule(rule, output, cm)
-    local panel_rule = {}
+  local function apply_rule(rule, output, cm)
+    local copy = {}
     for key, value in pairs(rule) do
-      panel_rule[key] = value
+      copy[key] = value
     end
-    panel_rule.output, panel_rule.cm = output, cm
-    monitor(panel_rule)
+    copy.output, copy.cm = output, cm
+    return monitor(copy)
   end
 
   hl.monitor = function(rule)
@@ -211,7 +211,14 @@ if apple_silicon or intel_macbook_pro() then
       rule.cm = panel_color(output)
     end
 
-    local result = monitor(rule)
+    local result
+    if prefix and next(ports) then
+      -- Hyprland trims description selectors when matching, but merges only
+      -- identical strings. Keep authored rules separate from panel copies.
+      result = apply_rule(rule, output .. " ", rule.cm)
+    else
+      result = monitor(rule)
+    end
     if output == "" then
       -- Keep the catch-all intact for external displays and copy its options
       -- only for panels that don't already have a more specific rule.
@@ -219,7 +226,7 @@ if apple_silicon or intel_macbook_pro() then
       -- description copies. Hyprland merges fields for identical selectors.
       for port, description in pairs(ports) do
         if description.full and not has_specific_rule(port) then
-          apply_panel_rule(rule, "desc: " .. description.full, chosen[""] or "edid")
+          apply_rule(rule, "desc: " .. description.full, chosen[""] or "edid")
         end
       end
     elseif prefix and chosen[output] == nil then
@@ -227,7 +234,7 @@ if apple_silicon or intel_macbook_pro() then
       -- connector-qualified description to apply the default just to the panel.
       for port, description in pairs(ports) do
         if description.full and matches_panel(port, prefix) then
-          apply_panel_rule(rule, "desc:" .. description.full, panel_color(port))
+          apply_rule(rule, "desc:" .. description.full, panel_color(port))
         end
       end
     end

@@ -320,7 +320,7 @@ for _, discovered in ipairs({ false, true }) do
 end
 check(#errors == 0, table.concat(errors, "\n"))
 
-local function connector_rule(wrap, discovered, transform)
+local function rule_after_catch_all(wrap, discovered, rule)
   applied, monitors = {}, {}
   hl.monitor = function(rule)
     -- Hyprland merges by exact selector, then moves that rule to the end.
@@ -340,18 +340,27 @@ local function connector_rule(wrap, discovered, transform)
     require("default.hypr.wide-gamut")
   end
   hl.monitor({ output = "", mode = "preferred", position = "auto", scale = "auto", transform = 1 })
-  hl.monitor({ output = "eDP-1", scale = 2, transform = transform })
+  hl.monitor(rule)
   return effective_panel_rule()
 end
 
 for _, discovered in ipairs({ false, true }) do
   for _, port_transform in ipairs({ false, 3 }) do
-    local base = connector_rule(false, discovered, port_transform or nil)
-    local actual = connector_rule(true, discovered, port_transform or nil)
+    local rule = { output = "eDP-1", scale = 2, transform = port_transform or nil }
+    local base = rule_after_catch_all(false, discovered, rule)
+    local actual = rule_after_catch_all(true, discovered, rule)
     check(actual.scale == base.scale and (actual.transform or 0) == (base.transform or 0) and actual.cm == "edid",
       "keeps connector rotation at scale 2 (discovered=" .. tostring(discovered) ..
       "): expected " .. tostring(base.transform or 0) .. ", got " .. tostring(actual.transform or 0))
   end
+  local rule = { output = "desc: " .. panel .. "  (eDP-1)", scale = 2, cm = "srgb" }
+  local actual = rule_after_catch_all(true, discovered, rule)
+  check(actual.scale == 2 and (actual.transform or 0) == 0 and actual.cm == "srgb",
+    "keeps authored description rotation (discovered=" .. tostring(discovered) .. ")")
+
+  actual = rule_after_catch_all(true, discovered, { output = "desc:" .. panel, scale = 2 })
+  check(actual.scale == 2 and (actual.transform or 0) == 0 and actual.cm == "edid",
+    "keeps implicit description rotation (discovered=" .. tostring(discovered) .. ")")
 end
 ' || fail "Intel MacBook Pro P3 panels get EDID color"
 pass "Intel MacBook Pro P3 panels get EDID color"
