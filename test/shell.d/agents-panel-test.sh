@@ -57,7 +57,7 @@ JS
 run_node_test <<'JS'
 const fs = require('fs')
 const source = fs.readFileSync(root + '/shell/plugins/agents/Panel.qml', 'utf8')
-const panelRoot = { nowMs: Date.now() }
+const panelRoot = { nowMs: Date.UTC(2027, 1, 3) }
 const start = source.indexOf('function windowIsLong')
 const end = source.indexOf('function resetMsFor')
 assert(start > 0 && end > start, 'agents panel exposes its limit-window helpers')
@@ -69,23 +69,46 @@ assertDeepEqual(
     { label: 'Opus 5 (1M context) Weekly', title: 'Opus 5 (1M context) Weekly', percent: 0.42, resetsAt: '' }
   ] }),
   [
-    { title: 'Session', percent: 0.78, resetAt: '' },
-    { title: 'Opus 5 (1M context) Weekly', percent: 0.42, resetAt: '' }
+    { title: 'Session', spanMs: 18000000, percent: 0.78, resetAt: '' },
+    { title: 'Opus 5 (1M context) Weekly', spanMs: 604800000, percent: 0.42, resetAt: '' }
   ],
   'agents panel titles a limit off the collector when it states one'
 )
 
 assertDeepEqual(
   limitWindows({ limits: [{ label: 'Weekly (7-day)', percent: 0.12, resetsAt: '' }] }),
-  [{ title: 'Weekly', percent: 0.12, resetAt: '' }],
+  [{ title: 'Weekly', spanMs: 604800000, percent: 0.12, resetAt: '' }],
   'agents panel still reads a window out of a label that carries no title'
 )
 
 const resetAt = new Date(panelRoot.nowMs + 1000).toISOString()
+const dayMs = 86400000
+const cursor = limitWindow('Included total', 0.2, new Date(panelRoot.nowMs + 3.5 * dayMs).toISOString(), 'Weekly')
+assertDeepEqual(limitPace(cursor, panelRoot.nowMs), { percent: 40 }, 'Cursor states its weekly window in the title only')
+const march = Date.UTC(2027, 2, 1)
+const budget = { label: 'Budget', title: 'Monthly', percent: 0.1, resetsAt: new Date(march).toISOString() }
+const kimchi = limitWindows({ providerId: 'kimchi', limits: [budget] })[0]
+assertEqual(limitPace(kimchi, panelRoot.nowMs), null, 'a Kimchi budget ending March 1 could have started January 30')
+const feb = windowSpanMs('Monthly allowance', march)
+assertEqual(feb, 28 * dayMs, 'February calendar allowance')
+assertDeepEqual(limitPace({ spanMs: feb, percent: 0.1, resetAt: new Date(march).toISOString() }, Date.UTC(2027, 1, 3)),
+  { early: 8 * dayMs }, '10% after two February days runs out eight days early')
+assertEqual(windowSpanMs('Monthly', Date.UTC(2028, 2, 1)), 29 * dayMs, 'leap February')
+assertEqual(windowSpanMs('Monthly', Date.UTC(2027, 0, 1)), 31 * dayMs, 'year boundary')
+assertEqual(windowSpanMs('Monthly', Date.UTC(2027, 2, 15)), 0, 'unknown billing cycle start')
+assertEqual(windowSpanMs('Monthly (30-day)', march), 30 * dayMs, 'fixed thirty-day window')
+const sample = { spanMs: 2000, percent: 0.16, resetAt }
+assertDeepEqual(limitPace(sample, panelRoot.nowMs), { percent: 32 }, 'projects use at reset')
+assertDeepEqual(limitPace({ ...sample, percent: 0.8 }, panelRoot.nowMs), { early: 750 }, 'time short of reset')
+assertEqual(limitPace(sample, panelRoot.nowMs - 1000), null, 'no elapsed time')
+assertEqual(limitPace(sample, panelRoot.nowMs - 901), null, 'an initial burst before 5% of the window gives no forecast')
+assertDeepEqual(limitPace(sample, panelRoot.nowMs - 900), { early: 1375 }, 'forecasts start at 5% of the window')
+assertEqual(limitPace({ ...sample, spanMs: 0 }, panelRoot.nowMs), null, 'unknown period')
+assertEqual(limitPace({ ...sample, percent: 1 }, panelRoot.nowMs), null, 'already spent')
 const measured = { limits: [{ label: 'Session (5-hour)', percent: 0.78, resetsAt: resetAt }] }
 assertEqual(limitWindows(measured)[0].percent, 0.78, 'usage remains until the reset time')
 panelRoot.nowMs += 1000
-assertDeepEqual(limitWindows(measured), [{ title: 'Session', percent: 0, resetAt: '' }], 'usage resets at the deadline while the panel stays open')
+assertDeepEqual(limitWindows(measured), [{ title: 'Session', spanMs: 18000000, percent: 0, resetAt: '' }], 'usage resets at the deadline while the panel stays open')
 assertEqual(measured.limits[0].percent, 0.78, 'display reset leaves the measured record intact')
 
 // A model's weekly allowance rides under the Weekly row; one whose window has
@@ -98,9 +121,9 @@ assertDeepEqual(
     { label: 'Opus Monthly', title: 'Opus Monthly', percent: 0.5, resetsAt: '' }
   ] }),
   [
-    { title: 'Session', percent: 0.94, resetAt: '', scoped: [] },
-    { title: 'Weekly', percent: 0.25, resetAt: 'w', scoped: [{ title: 'Fable', percent: 0.09, resetAt: 'w' }] },
-    { title: 'Opus Monthly', percent: 0.5, resetAt: '', scoped: [] }
+    { title: 'Session', spanMs: 18000000, percent: 0.94, resetAt: '', scoped: [] },
+    { title: 'Weekly', spanMs: 604800000, percent: 0.25, resetAt: 'w', scoped: [{ title: 'Fable', percent: 0.09, resetAt: 'w' }] },
+    { title: 'Opus Monthly', spanMs: 0, percent: 0.5, resetAt: '', scoped: [] }
   ],
   'agents panel shows a model-scoped window under the window it runs on'
 )
@@ -113,7 +136,7 @@ assertDeepEqual(
     { label: 'Weekly (7-day)', title: 'Weekly', percent: 0.6, resetsAt: '' },
     { label: 'Claude/GPT Weekly', title: 'Claude/GPT Weekly', percent: 1, resetsAt: '' }
   ] }),
-  { title: 'Weekly', percent: 0.6, resetAt: '', scoped: [{ title: 'Claude/GPT', percent: 1, resetAt: '' }] },
+  { title: 'Weekly', spanMs: 604800000, percent: 0.6, resetAt: '', scoped: [{ title: 'Claude/GPT', percent: 1, resetAt: '' }] },
   'agents panel judges room by the rows, not a model-scoped allowance under one'
 )
 assertEqual(
