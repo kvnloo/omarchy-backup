@@ -82,6 +82,16 @@ assertDeepEqual(
 )
 
 const resetAt = new Date(panelRoot.nowMs + 1000).toISOString()
+const dayMs = 86400000
+const march = Date.UTC(2027, 2, 1)
+const feb = windowSpanMs('Monthly allowance', march)
+assertEqual(feb, 28 * dayMs, 'February calendar allowance')
+assertDeepEqual(limitPace({ spanMs: feb, percent: 0.1, resetAt: new Date(march).toISOString() }, Date.UTC(2027, 1, 3)),
+  { early: 8 * dayMs }, '10% after two February days runs out eight days early')
+assertEqual(windowSpanMs('Monthly', Date.UTC(2028, 2, 1)), 29 * dayMs, 'leap February')
+assertEqual(windowSpanMs('Monthly', Date.UTC(2027, 0, 1)), 31 * dayMs, 'year boundary')
+assertEqual(windowSpanMs('Monthly', Date.UTC(2027, 2, 15)), 0, 'unknown billing cycle start')
+assertEqual(windowSpanMs('Monthly (30-day)', march), 30 * dayMs, 'fixed thirty-day window')
 const sample = { spanMs: 2000, percent: 0.16, resetAt }
 assertDeepEqual(limitPace(sample, panelRoot.nowMs), { percent: 32 }, 'projects use at reset')
 assertDeepEqual(limitPace({ ...sample, percent: 0.8 }, panelRoot.nowMs), { early: 750 }, 'time short of reset')
@@ -106,7 +116,7 @@ assertDeepEqual(
   [
     { title: 'Session', spanMs: 18000000, percent: 0.94, resetAt: '', scoped: [] },
     { title: 'Weekly', spanMs: 604800000, percent: 0.25, resetAt: 'w', scoped: [{ title: 'Fable', percent: 0.09, resetAt: 'w' }] },
-    { title: 'Opus Monthly', spanMs: 2592000000, percent: 0.5, resetAt: '', scoped: [] }
+    { title: 'Opus Monthly', spanMs: 0, percent: 0.5, resetAt: '', scoped: [] }
   ],
   'agents panel shows a model-scoped window under the window it runs on'
 )

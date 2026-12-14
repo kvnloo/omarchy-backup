@@ -1580,9 +1580,15 @@ Panel {
       || text.indexOf("month") >= 0 || text.indexOf("30-day") >= 0
   }
 
-  function windowSpanMs(label) {
+  function windowSpanMs(label, reset) {
     var text = String(label || "").toLowerCase()
-    if (text.indexOf("month") >= 0 || text.indexOf("30-day") >= 0) return 30 * 24 * 3600 * 1000
+    if (text.indexOf("30-day") >= 0) return 30 * 24 * 3600 * 1000
+    if (text.indexOf("month") >= 0) {
+      // Calendar months start on the first. Other billing cycles need a known start.
+      var end = new Date(reset)
+      if (end.getUTCDate() !== 1) return 0
+      return reset - end.setUTCMonth(end.getUTCMonth() - 1)
+    }
     if (windowIsLong(text)) return 7 * 24 * 3600 * 1000
     var hours = text.match(/(\d+)\s*-?\s*h(?:our)?\b/)
     if (hours) return Number(hours[1]) * 3600 * 1000
@@ -1609,7 +1615,7 @@ Panel {
     var expired = isFinite(reset) && reset <= root.nowMs
     return {
       title: String(title || "") !== "" ? String(title) : windowTitle(label),
-      spanMs: windowSpanMs(label),
+      spanMs: windowSpanMs(label, reset),
       percent: expired ? 0 : Number(percent),
       resetAt: expired ? "" : String(resetAt || "")
     }
@@ -3603,9 +3609,28 @@ Panel {
       spacing: Style.space(12)
 
       Repeater {
+        id: limitRows
         model: section.windows
 
+        // Measure the whole section before choosing a shared scale for its meters.
+        readonly property var columns: {
+          var showPace = false
+          var titleWidth = 0
+          var countdownWidth = Style.space(60)
+          for (var i = 0; i < count; i++) {
+            var row = itemAt(i)
+            if (!row) continue
+            titleWidth = Math.max(titleWidth, row.titleWidth)
+            countdownWidth = Math.max(countdownWidth, row.countdownWidth)
+            if (row.pace && row.forecastWidth <= section.width * 0.59) showPace = true
+          }
+          showPace = showPace && titleWidth + Style.space(8) <= section.width * 0.21
+            && countdownWidth <= section.width * 0.59
+          return { showPace: showPace, valueWidth: showPace ? section.width * 0.59 : countdownWidth }
+        }
+
         CompactLimit {
+          columns: limitRows.columns
           required property var modelData
           required property int index
           width: section.width
@@ -3970,6 +3995,10 @@ Panel {
   // on this row's meter, named in the row's tooltip.
   component CompactLimit: Item {
     id: compact
+    required property var columns
+    readonly property real titleWidth: titleMetrics.advanceWidth
+    readonly property real countdownWidth: countdownMetrics.advanceWidth
+    readonly property real forecastWidth: compactValueMetrics.advanceWidth
     property var window: null
     // The agent's note, shown in the time-left slot when there's none.
     property var note: null
@@ -4011,7 +4040,7 @@ Panel {
     Text {
       id: compactTitle
       textFormat: Text.PlainText
-      width: parent.width * (compactValue.showPace ? 0.21 : root.labelColumnRatio)
+      width: parent.width * (compact.columns.showPace ? 0.21 : root.labelColumnRatio)
       anchors.verticalCenter: parent.verticalCenter
       text: compact.window ? root.windowDisplayTitle(compact.window.title) : ""
       color: root.foreground
@@ -4023,7 +4052,7 @@ Panel {
     Meter {
       anchors.left: compactTitle.right
       anchors.right: compactValue.left
-      anchors.rightMargin: Style.space(compactValue.showPace ? 8 : 20)
+      anchors.rightMargin: Style.space(compact.columns.showPace ? 8 : 20)
       anchors.verticalCenter: parent.verticalCenter
       value: compact.window ? compact.window.percent : -1
       alarming: compact.alarming
@@ -4055,14 +4084,12 @@ Panel {
 
     Text {
       id: compactValue
-      readonly property bool showPace: !!compact.pace && compactValueMetrics.advanceWidth <= parent.width * 0.59
-        && titleMetrics.advanceWidth + Style.space(8) <= parent.width * 0.21
-      width: showPace ? parent.width * 0.59 : Math.max(countdownMetrics.advanceWidth, Style.space(60))
+      width: compact.columns.valueWidth
       anchors.right: parent.right
       anchors.verticalCenter: parent.verticalCenter
       textFormat: Text.PlainText
       horizontalAlignment: Text.AlignRight
-      text: showPace ? compact.forecast : compact.countdown
+      text: compact.columns.showPace && compact.forecastWidth <= width ? compact.forecast : compact.countdown
       color: root.dim
       font.family: root.fontFamily
       font.pixelSize: Style.font.bodySmall
