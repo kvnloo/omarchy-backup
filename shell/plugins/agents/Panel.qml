@@ -1609,6 +1609,7 @@ Panel {
     var expired = isFinite(reset) && reset <= root.nowMs
     return {
       title: String(title || "") !== "" ? String(title) : windowTitle(label),
+      spanMs: windowSpanMs(label),
       percent: expired ? 0 : Number(percent),
       resetAt: expired ? "" : String(resetAt || "")
     }
@@ -1669,6 +1670,24 @@ Panel {
       if (!best || windows[i].percent > best.percent) best = windows[i]
     }
     return best
+  }
+
+  // Use the time of the reading, not the ticking countdown: an old sample
+  // shouldn't look like slower usage each minute the panel stays open.
+  function limitPace(w, fetchedAt) {
+    if (!w || !(w.spanMs > 0 && fetchedAt > 0 && w.percent > 0 && w.percent < 1)) return null
+    var left = new Date(w.resetAt).getTime() - fetchedAt
+    if (!(left > 0 && left < w.spanMs)) return null
+    var elapsed = w.spanMs - left
+    var projected = w.percent * w.spanMs / elapsed
+    if (projected <= 1) return { percent: Math.round(projected * 100) }
+    return { early: w.spanMs - elapsed / w.percent }
+  }
+
+  function paceText(pace) {
+    if (!pace) return ""
+    if (pace.early > 0) return Commons.I18n.t("agents.paceEarly").arg(formatDuration(pace.early))
+    return Commons.I18n.t("agents.paceAtReset").arg(Commons.I18n.formatNumber(pace.percent))
   }
 
   function resetMsFor(w) {
@@ -3960,6 +3979,9 @@ Panel {
     readonly property var scoped: window && window.scoped ? window.scoped : []
     readonly property bool alarming: window && window.percent >= 0.9
     readonly property real resetMs: root.resetMsFor(window)
+    readonly property string pace: stale || resetMs <= 0 ? "" : root.paceText(root.limitPace(window, fetchedAt))
+    readonly property string countdown: resetMs > 0 ? root.formatDuration(resetMs) : ""
+    readonly property string forecast: pace ? countdown + " · " + pace : countdown
     implicitHeight: Math.max(compactTitle.implicitHeight, compactValue.implicitHeight)
 
     HoverHandler { id: compactHover }
@@ -3975,6 +3997,7 @@ Panel {
             ? Commons.I18n.t("agents.windowUsedResets").arg(windowName).arg(used).arg(root.formatDuration(compact.resetMs))
             : Commons.I18n.t("agents.windowUsed").arg(windowName).arg(used))
         }
+        if (compact.pace) lines.push(compact.pace)
         if (compact.stale)
           lines.push(compact.fetchedAt > 0 && root.nowMs - compact.fetchedAt > 60000
             ? Commons.I18n.t("agents.lastUpdatedAgo").arg(root.formatDuration(root.nowMs - compact.fetchedAt))
@@ -3988,7 +4011,7 @@ Panel {
     Text {
       id: compactTitle
       textFormat: Text.PlainText
-      width: parent.width * root.labelColumnRatio
+      width: parent.width * (compactValue.showPace ? 0.21 : root.labelColumnRatio)
       anchors.verticalCenter: parent.verticalCenter
       text: compact.window ? root.windowDisplayTitle(compact.window.title) : ""
       color: root.foreground
@@ -4000,32 +4023,46 @@ Panel {
     Meter {
       anchors.left: compactTitle.right
       anchors.right: compactValue.left
-      anchors.rightMargin: Style.space(20)
+      anchors.rightMargin: Style.space(compactValue.showPace ? 8 : 20)
       anchors.verticalCenter: parent.verticalCenter
       value: compact.window ? compact.window.percent : -1
       alarming: compact.alarming
       markers: compact.scoped
     }
 
-    // Sized to the widest time left ("19h 40m"), so every meter ends in the
-    // same place.
+    // Keep room for the meter. Long translations still get the full
+    // estimate on hover without wrapping or displacing the countdown.
+    TextMetrics {
+      id: titleMetrics
+      font.family: root.fontFamily
+      font.pixelSize: Style.font.bodySmall
+      text: compactTitle.text
+    }
+
+    TextMetrics {
+      id: countdownMetrics
+      font.family: root.fontFamily
+      font.pixelSize: Style.font.bodySmall
+      text: compact.countdown
+    }
+
     TextMetrics {
       id: compactValueMetrics
       font.family: root.fontFamily
       font.pixelSize: Style.font.bodySmall
-      text: "00h 00m"
+      text: compact.forecast
     }
 
-    // How long until the window resets. The meter says how full it is; the
-    // exact percentage is in the row's tooltip.
     Text {
       id: compactValue
-      width: Math.ceil(compactValueMetrics.advanceWidth)
+      readonly property bool showPace: !!compact.pace && compactValueMetrics.advanceWidth <= parent.width * 0.59
+        && titleMetrics.advanceWidth + Style.space(8) <= parent.width * 0.21
+      width: showPace ? parent.width * 0.59 : Math.max(countdownMetrics.advanceWidth, Style.space(60))
       anchors.right: parent.right
       anchors.verticalCenter: parent.verticalCenter
       textFormat: Text.PlainText
       horizontalAlignment: Text.AlignRight
-      text: compact.resetMs > 0 ? root.formatDuration(compact.resetMs) : ""
+      text: showPace ? compact.forecast : compact.countdown
       color: root.dim
       font.family: root.fontFamily
       font.pixelSize: Style.font.bodySmall
