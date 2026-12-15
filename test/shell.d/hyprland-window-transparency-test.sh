@@ -205,6 +205,16 @@ if command -v script >/dev/null; then
   grep -qF $'\e]11;[65]#102030' "$tmpdir/typescript" || fail "running foot terminals turn glassy"
   pass "running foot terminals take the theme's background alpha, found in one process scan"
 
+  printf '[colors-dark]\nbackground=102030\n' >"$foot_theme/foot.ini"
+  mkdir -p "$foot_home/.config/foot"
+  printf '[colors-dark]\nalpha=0.7\n' >"$foot_home/.config/foot/foot.ini"
+  set_foot
+  grep -qF $'\e]11;[70]#102030' "$tmpdir/typescript" || fail "running foot terminals take the user's foot.ini alpha when the theme sets none"
+  printf '# omarchy-glass begin\n[colors-dark]\nalpha=0.55\nblur=yes\n# omarchy-glass end\n' >>"$foot_theme/foot.ini"
+  set_foot
+  grep -qF $'\e]11;[55]#102030' "$tmpdir/typescript" || fail "a theme foot.ini alpha still wins over the user's"
+  pass "running foot terminals fall back to the user's foot.ini alpha"
+
   # A child that redirects stdin, stdout, and stderr away from the PTY cannot
   # be reached through child fds at all, exercising foot's /proc fdinfo path.
   script -qfc "exec </dev/null >$tmpdir/all-redir.log 2>&1; sleep 30" "$tmpdir/typescript-fdinfo" >/dev/null 2>&1 &
