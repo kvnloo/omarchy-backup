@@ -275,3 +275,126 @@ LOG=$log XDG_RUNTIME_DIR=$test_tmp/run PATH="$mock_bin:$ROOT/bin:$PATH" "$ROOT/b
   fail "a notification in Tiny succeeds"
 ! grep -q busctl "$log" || fail "a notification in Tiny calls no notification server"
 pass "Tiny drops notifications quietly"
+
+# On vkms (virtual KMS), Tiny applies a 1080p scale-1 default for Virtual-1 and
+# GDK_SCALE=1, and headless Tiny skips omarchy-powerprofiles-monitor. On a
+# non-vkms Virtual-1 (such as virtio-gpu), Virtual-1 is left to the defaults.
+run_tiny_lua() {
+  OMARCHY_TINY=1 OMARCHY_TINY_HEADLESS=$1 OMARCHY_SYS_ROOT=$2 OMARCHY_TINY_BATTERY= \
+    OMARCHY_PATH="$ROOT" HOME="$test_tmp/home" XDG_CONFIG_HOME="$test_tmp/home/.config" PATH="$mock_bin:$PATH" lua - <<'LUA'
+package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
+local monitors, envs, ran, start_fns = {}, {}, {}, {}
+local function proxy()
+  return setmetatable({}, {
+    __index = function(self, k) local v = proxy(); rawset(self, k, v); return v end,
+    __call = function() return {} end,
+  })
+end
+local dsp = proxy()
+rawset(dsp, "exec_cmd", function(c) return { exec = c } end)
+hl = setmetatable({
+  dsp = dsp,
+  monitor = function(t) table.insert(monitors, t) end,
+  env = function(k, v) envs[k] = v end,
+  on = function(ev, fn) if ev == "hyprland.start" then table.insert(start_fns, fn) end end,
+  exec_cmd = function(c) ran[c] = true end,
+  get_config = function() return nil end,
+}, { __index = function() return function() return {} end end })
+
+require("default.hypr.omarchy")
+for _, fn in ipairs(start_fns) do fn() end
+
+local v1 = nil
+for _, m in ipairs(monitors) do
+  if m.output == "Virtual-1" then v1 = m end
+end
+local pp = false
+for cmd in pairs(ran) do
+  if cmd:find("omarchy-powerprofiles-monitor", 1, true) then pp = true end
+end
+print(string.format("v1=%s:%s:%s gdk=%s pp=%s",
+  v1 and v1.mode or "none", v1 and v1.position or "none", v1 and tostring(v1.scale) or "none",
+  tostring(envs["GDK_SCALE"]), tostring(pp)))
+LUA
+}
+
+# Pre-6.14 / 6.14+ module vkms + connected card0-Virtual-1.
+sys_vkms="$test_tmp/sys-vkms"
+mkdir -p "$sys_vkms/module/vkms" "$sys_vkms/class/drm/card0-Virtual-1"
+printf 'live\n' >"$sys_vkms/module/vkms/initstate"
+printf 'connected\n' >"$sys_vkms/class/drm/card0-Virtual-1/status"
+[[ $(run_tiny_lua 1 "$sys_vkms") == "v1=1920x1080@60:0x0:1 gdk=1 pp=false" ]] ||
+  fail "headless Tiny on vkms sets Virtual-1 1080p scale 1, GDK_SCALE=1, and skips powerprofiles-monitor" "$(run_tiny_lua 1 "$sys_vkms")"
+
+# Built-in vkms (no initstate, only parameters) on card1-Virtual-1.
+sys_vkms_builtin="$test_tmp/sys-vkms-builtin"
+mkdir -p "$sys_vkms_builtin/module/vkms/parameters" "$sys_vkms_builtin/class/drm/card1-Virtual-1"
+printf 'Y\n' >"$sys_vkms_builtin/module/vkms/parameters/enable_cursor"
+printf 'connected\n' >"$sys_vkms_builtin/class/drm/card1-Virtual-1/status"
+[[ $(run_tiny_lua 0 "$sys_vkms_builtin") == "v1=1920x1080@60:0x0:1 gdk=1 pp=true" ]] ||
+  fail "Tiny on built-in vkms sets Virtual-1 1080p scale 1 and GDK_SCALE=1" "$(run_tiny_lua 0 "$sys_vkms_builtin")"
+
+# Non-vkms Virtual-1 (e.g. virtio-gpu) leaves monitor defaults and GDK_SCALE=2 alone.
+sys_virtio="$test_tmp/sys-virtio"
+mkdir -p "$sys_virtio/class/drm/card0/device" "$sys_virtio/class/drm/card0-Virtual-1"
+printf 'DRIVER=virtio-pci\n' >"$sys_virtio/class/drm/card0/device/uevent"
+printf 'connected\n' >"$sys_virtio/class/drm/card0-Virtual-1/status"
+[[ $(run_tiny_lua 0 "$sys_virtio") == "v1=none:none:none gdk=2 pp=true" ]] ||
+  fail "non-vkms Virtual-1 keeps default monitor config and GDK_SCALE=2" "$(run_tiny_lua 0 "$sys_virtio")"
+pass "Tiny applies Virtual-1 1080p scale-1 and GDK_SCALE=1 on vkms and skips powerprofiles-monitor when headless"
+
+# bin/omarchy-tiny-headless exports headless Tiny env, respects GPU override,
+# marks runtime state, seeds default theme when missing, waits for DRM, and execs Hyprland.
+headless_bin="$test_tmp/headless-bin"
+headless_dri="$test_tmp/headless-dri"
+headless_run="$test_tmp/headless-run"
+headless_state="$test_tmp/headless-state"
+headless_out="$test_tmp/headless-out"
+mkdir -p "$headless_bin" "$headless_dri" "$headless_run" "$headless_state"
+cat >"$headless_bin/Hyprland" <<'SH'
+#!/bin/bash
+printf 'TINY=%s HEADLESS=%s SW=%s NORT=%s RT=%s\n' \
+  "${OMARCHY_TINY:-}" "${OMARCHY_TINY_HEADLESS:-}" "${LIBGL_ALWAYS_SOFTWARE:-}" \
+  "${HYPRLAND_NO_RT:-}" "${XDG_RUNTIME_DIR:-}" >"$HEADLESS_OUT"
+SH
+cat >"$headless_bin/omarchy-theme-default" <<'SH'
+#!/bin/bash
+echo "Tokyo Night"
+SH
+cat >"$headless_bin/omarchy-theme-set" <<'SH'
+#!/bin/bash
+printf '%s:%s\n' "${OMARCHY_THEME_HEADLESS:-}" "$1" >>"$HEADLESS_THEME_LOG"
+mkdir -p "$XDG_STATE_HOME/omarchy/current"
+printf '%s\n' "$1" >"$XDG_STATE_HOME/omarchy/current/theme.name"
+SH
+chmod +x "$headless_bin"/*
+
+# Delayed /dev/dri/card0 creation simulates vkms settling after linger startup.
+(sleep 0.2 && touch "$headless_dri/card0") &
+wait_card_pid=$!
+HEADLESS_OUT="$headless_out" HEADLESS_THEME_LOG="$test_tmp/theme.log" \
+  HOME="$test_tmp/home" XDG_RUNTIME_DIR="$headless_run" XDG_STATE_HOME="$headless_state" \
+  OMARCHY_PATH="$ROOT" OMARCHY_DRI_DIR="$headless_dri" OMARCHY_TINY_DRM_WAIT_SECONDS=2 \
+  PATH="$headless_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-tiny-headless"
+wait "$wait_card_pid"
+[[ $(cat "$headless_out") == "TINY=1 HEADLESS=1 SW=1 NORT=1 RT=$headless_run" ]] ||
+  fail "omarchy-tiny-headless exports default headless Tiny environment" "$(cat "$headless_out")"
+[[ -f $headless_run/omarchy-tiny && -f $headless_run/omarchy-tiny-headless ]] ||
+  fail "omarchy-tiny-headless marks Tiny and headless runtime files"
+[[ $(cat "$test_tmp/theme.log") == "1:Tokyo Night" ]] ||
+  fail "omarchy-tiny-headless seeds the default theme headlessly when missing" "$(cat "$test_tmp/theme.log")"
+status_out=$(XDG_CONFIG_HOME=$test_tmp/config XDG_STATE_HOME=$headless_state XDG_RUNTIME_DIR=$headless_run \
+  PATH="$mock_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-system-tiny" status)
+grep -qx "This session is Tiny" <<<"$status_out" && grep -qx "Headless Tiny service is active" <<<"$status_out" ||
+  fail "omarchy-system-tiny status reports active headless Tiny session" "$status_out"
+
+# Respects explicit LIBGL_ALWAYS_SOFTWARE=0 override and does not re-seed theme once set.
+: >"$test_tmp/theme.log"
+HEADLESS_OUT="$headless_out" HEADLESS_THEME_LOG="$test_tmp/theme.log" LIBGL_ALWAYS_SOFTWARE=0 \
+  HOME="$test_tmp/home" XDG_RUNTIME_DIR="$headless_run" XDG_STATE_HOME="$headless_state" \
+  OMARCHY_PATH="$ROOT" OMARCHY_DRI_DIR="$headless_dri" OMARCHY_TINY_DRM_WAIT_SECONDS=1 \
+  PATH="$headless_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-tiny-headless"
+[[ $(cat "$headless_out") == "TINY=1 HEADLESS=1 SW=0 NORT=1 RT=$headless_run" ]] ||
+  fail "omarchy-tiny-headless respects explicit LIBGL_ALWAYS_SOFTWARE override" "$(cat "$headless_out")"
+[[ ! -s $test_tmp/theme.log ]] || fail "omarchy-tiny-headless does not overwrite an existing theme"
+pass "omarchy-tiny-headless sets up headless Tiny env, waits for DRM, marks runtime state, and seeds default theme"

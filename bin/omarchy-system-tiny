@@ -129,6 +129,9 @@ status)
   else
     echo "This session is the desktop"
   fi
+  if [[ -f $runtime_dir/omarchy-tiny-headless ]]; then
+    echo "Headless Tiny service is active"
+  fi
   if [[ -f $armed ]]; then
     echo "Every login is Tiny until: omarchy system tiny off"
   fi

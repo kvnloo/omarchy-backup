@@ -1,0 +1,26 @@
+# Persistent headless Omarchy Tiny session for cloud VMs and remote servers.
+# Runs Hyprland in Tiny mode over a virtual DRM device (vkms) under a lingering
+# user manager (loginctl enable-linger <user>), ready for gliff connections
+# without a local seat or display manager.
+[Unit]
+Description=Omarchy Tiny headless Hyprland session
+After=dbus.socket
+Requires=dbus.socket
+Conflicts=omarchy-hyprland.service wayland-wm@hyprland.desktop.service
+ConditionUser=!@system
+
+[Service]
+Type=simple
+Slice=session.slice
+Environment=OMARCHY_TINY=1
+Environment=OMARCHY_TINY_HEADLESS=1
+Environment=LIBGL_ALWAYS_SOFTWARE=1
+Environment=HYPRLAND_NO_RT=1
+ExecStart=/usr/bin/omarchy-tiny-headless
+ExecStopPost=-/usr/bin/rm -f %t/omarchy-tiny %t/omarchy-tiny-headless
+Restart=on-failure
+RestartSec=2
+KillMode=mixed
+
+[Install]
+WantedBy=default.target
