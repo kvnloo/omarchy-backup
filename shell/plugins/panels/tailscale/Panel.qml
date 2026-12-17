@@ -859,7 +859,8 @@ Panel {
                   if (event.key === Qt.Key_Escape) {
                     root.mullvadPickerOpen = false
                     keyCatcher.forceActiveFocus()
-                    event.accepted = true                  }
+                    event.accepted = true
+                  }
                 }
               }
 
