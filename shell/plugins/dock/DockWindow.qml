@@ -314,6 +314,7 @@ PanelWindow {
   }
 
   function openSettingsMenu(slot) {
+    if (window.dock) window.dock.readMode(window.workspaceId, true)
     window.menuItem = null
     window.openSubmenu = ""
     window.settingsMenu = true
@@ -1033,8 +1034,14 @@ PanelWindow {
         submenu: true
         submenuBefore: window.submenuBefore
         highlighted: window.openSubmenu === "layout"
-        onHoveredChanged: if (hovered) window.openSubmenu = "layout"
-        onTriggered: window.openSubmenu = "layout"
+        onHoveredChanged: if (hovered) {
+          window.openSubmenu = "layout"
+          if (window.dock) window.dock.readMode(window.workspaceId, true)
+        }
+        onTriggered: {
+          window.openSubmenu = "layout"
+          if (window.dock) window.dock.readMode(window.workspaceId, true)
+        }
       }
 
       PopupMenuRow {
