@@ -147,7 +147,7 @@ The middle of the bar is a box: whatever is in it stays centered as one group, a
 
 A widget you want around but not always in view can go in the tray's drawer: drag it onto the tray, and the drawer opens to take it. It sits there after the app icons, shows up whenever the drawer does, and keeps its drawer open while its panel is up. Drag it back out onto the bar to put it back.
 
-If the trackpad keeps shuffling the bar around, _Appearance > Menu Bar > Lock Bar_ (or `omarchy bar lock on`) stops pointer-driven reorder and removal. Widget clicks, panels, and popups keep working, and `omarchy bar move` and `omarchy bar put` stay available for scripts. The menu row flips to _Unlock Bar_ while the bar is locked.
+If the trackpad keeps shuffling the bar around, _Appearance > Menu Bar > Lock Bar_ (or `omarchy bar lock on`) stops pointer-driven reorder and removal, and stops a double-click from cycling the background. Widget clicks, panels, and popups keep working, and `omarchy bar move`, `omarchy bar put` and `omarchy bar background` stay available for scripts. The menu row flips to _Unlock Bar_ while the bar is locked.
 
 If you'd rather pick from a menu, _Appearance > Menu Bar_ has the position, and _Bar Background_ picks how the bar is drawn: _Opaque Bar_, _Glassy Bar_ (see-through, with what's behind it blurred), or _Clear Bar_.
 
