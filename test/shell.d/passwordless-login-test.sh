@@ -176,6 +176,11 @@ echo "$*" >>"$LOG_DIR/refresh.log"
 exit 0
 STUB
 
+cat >"$STUBS/omarchy-hw-platform" <<'STUB'
+#!/bin/bash
+printf '%s\n' "${TEST_PLATFORM:-x86}"
+STUB
+
 cat >"$STUBS/gum" <<'STUB'
 #!/bin/bash
 sub=$1
@@ -409,6 +414,41 @@ if run_cmd --active; then
 fi
 [[ ! -e $FAKE_ROOT/var/lib/omarchy/passwordless-login ]] || fail "state file is cleared once slot is confirmed gone"
 pass "missing or replaced keyfile refuses to clear state until the enrolled LUKS slot is revoked"
+
+# 11. Dual cryptdevice= + rd.luks.* cmdline resolves the active hook from
+# mkinitcpio config without tripping on comments or overridden HOOKS.
+reset_fixture
+printf 'cryptdevice=UUID=11111111-2222-3333-4444-555555555555:root rd.luks.name=11111111-2222-3333-4444-555555555555=root rd.luks.options=discard root=/dev/mapper/root\n' >"$FAKE_ROOT/proc/cmdline"
+cat >"$FAKE_ROOT/etc/mkinitcpio.conf" <<'CONF'
+HOOKS=(base systemd autodetect microcode modconf kms keyboard sd-vconsole block sd-encrypt filesystems fsck)
+CONF
+cp "$ROOT/etc/mkinitcpio.conf.d/00-omarchy-hooks.conf" "$FAKE_ROOT/etc/mkinitcpio.conf.d/"
+run_cmd always >/dev/null
+grep -q '^INITRAMFS_HOOK=encrypt$' "$FAKE_ROOT/var/lib/omarchy/passwordless-login" ||
+  fail "dual cmdline with busybox encrypt records encrypt hook" "$(<"$FAKE_ROOT/var/lib/omarchy/passwordless-login")"
+[[ ! -s $LOG_DIR/cmdline.log ]] ||
+  fail "dual cmdline with busybox encrypt does not write rd.luks.key cmdline" "$(<"$LOG_DIR/cmdline.log")"
+
+reset_fixture
+printf 'cryptdevice=UUID=11111111-2222-3333-4444-555555555555:root rd.luks.name=11111111-2222-3333-4444-555555555555=root root=/dev/mapper/root\n' >"$FAKE_ROOT/proc/cmdline"
+cat >"$FAKE_ROOT/etc/mkinitcpio.conf" <<'CONF'
+HOOKS=(base systemd autodetect microcode modconf kms keyboard sd-vconsole block sd-encrypt filesystems fsck)
+CONF
+run_cmd always >/dev/null
+grep -q '^INITRAMFS_HOOK=sd-encrypt$' "$FAKE_ROOT/var/lib/omarchy/passwordless-login" ||
+  fail "dual cmdline with sd-encrypt hook records sd-encrypt hook" "$(<"$FAKE_ROOT/var/lib/omarchy/passwordless-login")"
+grep -q '^set omarchy-passwordless-login rd\.luks\.key=11111111-2222-3333-4444-555555555555=/crypto_keyfile\.bin$' "$LOG_DIR/cmdline.log" ||
+  fail "dual cmdline with sd-encrypt hook sets rd.luks.key kernel parameter" "$(<"$LOG_DIR/cmdline.log")"
+
+reset_fixture
+printf 'root=/dev/mapper/root\n' >"$FAKE_ROOT/proc/cmdline"
+cp "$ROOT/etc/mkinitcpio.conf.d/00-omarchy-hooks.conf" "$FAKE_ROOT/etc/mkinitcpio.conf.d/"
+run_cmd always >/dev/null
+grep -q '^INITRAMFS_HOOK=encrypt$' "$FAKE_ROOT/var/lib/omarchy/passwordless-login" ||
+  fail "mkinitcpio fallback ignores sd-encrypt in comments" "$(<"$FAKE_ROOT/var/lib/omarchy/passwordless-login")"
+[[ ! -s $LOG_DIR/cmdline.log ]] ||
+  fail "mkinitcpio fallback with encrypt hook does not write rd.luks.key cmdline" "$(<"$LOG_DIR/cmdline.log")"
+pass "dual cmdline and mkinitcpio fallback resolve active encrypt vs sd-encrypt hook"
 
 run_node_test <<'JS'
 const fs = require('fs')
