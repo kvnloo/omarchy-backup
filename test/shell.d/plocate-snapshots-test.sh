@@ -35,12 +35,14 @@ read -ra options <<<"$scheduled"
 updatedb --config-file /dev/null --require-visibility no --database-root "$tree" --output "$test_tmp/db" "${options[@]}" ||
   fail "updatedb accepts the locate options"
 
-snapshots=$(plocate --database "$test_tmp/db" --basename in-snapshot || true)
-[[ -z $snapshots ]] || fail "locate leaves out the snapshots of every subvolume" "$snapshots"
-pass "locate leaves out the snapshots of every subvolume"
-
+# First, since an empty search below only means something in a database that
+# plocate can read.
 [[ $(plocate --database "$test_tmp/db" --count --basename '\kept') == 3 ]] ||
   fail "locate still finds the files next to a .snapshots directory"
 [[ -n $(plocate --database "$test_tmp/db" --basename .snapshots-note.txt) ]] ||
   fail "locate still finds a file whose name only starts with .snapshots"
 pass "locate still finds the files next to a .snapshots directory"
+
+snapshots=$(plocate --database "$test_tmp/db" --basename in-snapshot || true)
+[[ -z $snapshots ]] || fail "locate leaves out the snapshots of every subvolume" "$snapshots"
+pass "locate leaves out the snapshots of every subvolume"
