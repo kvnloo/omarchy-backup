@@ -519,6 +519,9 @@
   "setup.keyboard.input-methods": {
     "label": "Input Methods"
   },
+  "setup.keyboard.vim-navigation": {
+    "label": "Vim Navigation"
+  },
   "setup.input": {
     "label": "Input"
   },
