@@ -645,6 +645,17 @@ fi
   fail "an invalid encoder value is rejected for the encoder reason" "$(<"$bad_run/err")"
 pass "an invalid OMARCHY_SCREENRECORD_ENCODER value is rejected"
 
+# mp4 has no vp8 tag, so vp8 is not an accepted codec.
+bad_codec_run="$tmp_dir/bad-codec"
+mkdir -p "$bad_codec_run/recordings"
+if env OMARCHY_SCREENRECORD_CODEC=vp8 XDG_RUNTIME_DIR="$bad_codec_run" OMARCHY_SCREENRECORD_DIR="$bad_codec_run/recordings" \
+    "$ROOT/bin/omarchy-capture-screenrecording" --fullscreen >/dev/null 2>"$bad_codec_run/err"; then
+  fail "OMARCHY_SCREENRECORD_CODEC=vp8 is rejected"
+fi
+[[ $(<"$bad_codec_run/err") == *"Invalid codec"* ]] ||
+  fail "vp8 is rejected for the codec reason" "$(<"$bad_codec_run/err")"
+pass "OMARCHY_SCREENRECORD_CODEC=vp8 is rejected"
+
 # gpu-screen-recorder aborts before recording on a GPU it does not know, such
 # as Apple Silicon's. wf-recorder takes over when it is installed, on the same
 # monitor, and its pid is the one stop and status act on.
@@ -686,6 +697,27 @@ grep -Fxq -- '-o' "$wf_args" && grep -Fxq DP-1 "$wf_args" && grep -Fxq 48000 "$w
 [[ $(<"$wf_runtime/omarchy-screenrecord-filename") == "$wf_recordings"/* ]] ||
   fail "the wf-recorder recording is the one recorded as started"
 pass "wf-recorder records when gpu-screen-recorder cannot start"
+
+# The GPU encoder forced off, or the CPU fallback refused, keeps wf-recorder
+# out too, so a GPU-only recording fails instead of silently encoding on CPU.
+for skip_case in "OMARCHY_SCREENRECORD_FALLBACK_CPU=no" "OMARCHY_SCREENRECORD_ENCODER=gpu"; do
+  skip_run="$tmp_dir/skip-wf-${skip_case##*=}"
+  mkdir -p "$skip_run/runtime" "$skip_run/recordings"
+  env "$skip_case" XDG_RUNTIME_DIR="$skip_run/runtime" OMARCHY_TEST_WF_ARGS="$skip_run/args" \
+    OMARCHY_TEST_WF_PID="$skip_run/pid" OMARCHY_SCREENRECORD_DIR="$skip_run/recordings" \
+    "$ROOT/bin/omarchy-capture-screenrecording" --fullscreen >/dev/null 2>&1 || true
+  [[ ! -s $skip_run/args ]] || fail "$skip_case keeps wf-recorder out" "$(<"$skip_run/args")"
+  [[ ! -e $skip_run/runtime/omarchy-screenrecord-pid && ! -e $skip_run/runtime/omarchy-screenrecord-filename ]] ||
+    fail "$skip_case leaves no recording state" "$(ls -a "$skip_run/runtime")"
+done
+cpu_wf_run="$tmp_dir/cpu-wf"
+mkdir -p "$cpu_wf_run/runtime" "$cpu_wf_run/recordings"
+env OMARCHY_SCREENRECORD_ENCODER=cpu XDG_RUNTIME_DIR="$cpu_wf_run/runtime" OMARCHY_TEST_WF_ARGS="$cpu_wf_run/args" \
+  OMARCHY_TEST_WF_PID="$cpu_wf_run/pid" OMARCHY_SCREENRECORD_DIR="$cpu_wf_run/recordings" \
+  "$ROOT/bin/omarchy-capture-screenrecording" --fullscreen >/dev/null 2>&1
+pkill -f "$stub_bin/wf-recorder" 2>/dev/null || true
+[[ -s $cpu_wf_run/args ]] || fail "OMARCHY_SCREENRECORD_ENCODER=cpu still falls back to wf-recorder"
+pass "the CPU fallback refusal and a forced GPU encoder both skip wf-recorder"
 
 # Without wf-recorder, a recorder that cannot start leaves nothing behind.
 rm "$stub_bin/wf-recorder"
