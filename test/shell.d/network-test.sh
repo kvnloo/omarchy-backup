@@ -334,6 +334,32 @@ assertDeepEqual(
 
 assertEqual(network.headerDetail({ type: 'wifi', freq: '5745' }), '', 'network keeps wifi band state out of the hero')
 assertEqual(network.headerDetail({ type: 'ethernet', speed: '100' }), '100mbit', 'network keeps ethernet speed in the hero')
+
+assertDeepEqual(
+  network.parseLinkSpeedSample('tx bitrate: 720.5 MBit/s\nrx bitrate: 780.0 MBit/s\n'),
+  { mbps: 720.5, rxMbps: 780 },
+  'network parses Wi-Fi tx and rx bitrate from iw link output'
+)
+assertDeepEqual(
+  network.parseLinkSpeedSample('tx bitrate: 1.2 Gbit/s'),
+  { mbps: 1200, rxMbps: 0 },
+  'network converts gigabit Wi-Fi bitrate to Mb/s'
+)
+assertDeepEqual(
+  network.parseLinkSpeedSample('2500'),
+  { mbps: 2500, rxMbps: 0 },
+  'network parses wired link speed in Mb/s'
+)
+assertDeepEqual(
+  network.parseLinkSpeedSample(''),
+  { mbps: 0, rxMbps: 0 },
+  'network reports no link speed when the sample is unreadable'
+)
+assertEqual(network.formatSpeedMbps(720.5, null, 'bits'), '720mbit', 'network formats link rate with the existing header speed convention')
+assertEqual(network.formatSpeedMbps(1200, null, 'bits'), '1.2gbit', 'network formats gigabit link rate')
+assertEqual(network.formatSpeedMbps(720, null, 'bytes'), '90 MB/s', 'network converts link rate to MB/s')
+assertEqual(network.headerDetail({ type: 'wifi', bitrate: '720.5 MBit/s' }, null, 'bits'), '720mbit', 'network shows Wi-Fi link rate beside the hero name')
+assertEqual(network.headerDetail({ type: 'ethernet', speed: '1000' }, null, 'bytes'), '125 MB/s', 'network honours the speed unit for Ethernet header detail')
 JS
 
 tmpdir=$(mktemp -d)
