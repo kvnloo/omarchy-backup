@@ -13,9 +13,11 @@ ShellRoot {
   property var failures: []
   property var service: null
   property var updateProc: null
+  property var retryTimer: null
   property var widgetA: null
   property var widgetB: null
   property int stage: 0
+  property int waitTicks: 0
   property double prevCheckedMs: 0
   property int ticks: 0
   property int observedCalls: 0
@@ -33,6 +35,14 @@ ShellRoot {
     for (var i = 0; i < item.data.length; i++) {
       var child = item.data[i]
       if (child && ("command" in child) && ("running" in child)) return child
+    }
+    return null
+  }
+
+  function retryTimerOf(item) {
+    for (var i = 0; i < item.data.length; i++) {
+      var child = item.data[i]
+      if (child && ("interval" in child) && ("repeat" in child) && !child.repeat) return child
     }
     return null
   }
@@ -129,7 +139,7 @@ ShellRoot {
 
   function advance() {
     ticks++
-    if (ticks > 200) {
+    if (ticks > 400) {
       fail("timed out in stage " + stage + " (observedCalls=" + observedCalls + ", running=" + (updateProc ? updateProc.running : "null") + ")")
       finish()
       return
@@ -263,8 +273,82 @@ ShellRoot {
       return
     }
 
-    if (stage === 8 && !updateProc.running) {
+    if (stage === 8) {
+      if (updateProc.running) return
       assertTrue(service.updateAvailable && widgetA.visible && widgetB.visible, "the refresh queued after clear updates both widgets")
+
+      // Stage 9: cold-start failure (exit 2) with retryOnFailure === false must
+      // auto-retry via bounded backoff and recover when the follow-up exits 0.
+      service.lastCheckedMs = 0
+      service.updateAvailable = false
+      service.retryDelaysMs = [40, 60]
+      service.refresh()
+      stage = 9
+      return
+    }
+
+    if (stage === 9) {
+      if (updateProc.running || observedCalls < 8) {
+        callsFile.reload()
+        return
+      }
+      assertTrue(service.updateAvailable === true, "bounded retry recovers updateAvailable after exit 2")
+      assertTrue(service.lastCheckedMs > 0, "bounded retry stamps lastCheckedMs after recovery")
+      assertTrue(service.retryAttempt === 0, "successful retry resets retryAttempt")
+      assertTrue(!retryTimer.running, "successful retry stops retryTimer")
+
+      // Stage 10: persistent exit 2 stops after retryDelaysMs.length retries.
+      service.refresh()
+      waitTicks = 0
+      stage = 10
+      return
+    }
+
+    if (stage === 10) {
+      callsFile.reload()
+      if (updateProc.running || observedCalls < 11) return
+      waitTicks++
+      if (waitTicks < 8) return
+      assertTrue(observedCalls === 11, "persistent exit 2 stops after retryDelaysMs.length retries (got " + observedCalls + ")")
+      assertTrue(service.retryAttempt === 2, "exhausted retries record retryDelaysMs.length attempts")
+      assertTrue(!retryTimer.running, "retryTimer stops once retries are exhausted")
+
+      // Stage 11: clear() cancels a pending retryTimer.
+      service.retryDelaysMs = [5000, 5000]
+      service.refresh()
+      stage = 11
+      return
+    }
+
+    if (stage === 11) {
+      if (updateProc.running || observedCalls < 12) {
+        callsFile.reload()
+        return
+      }
+      assertTrue(retryTimer.running, "exit 2 arms retryTimer")
+      assertTrue(service.retryAttempt === 1, "exit 2 advances retryAttempt to 1")
+      service.clear()
+      assertTrue(!retryTimer.running, "clear() stops pending retryTimer")
+      assertTrue(service.retryAttempt === 0, "clear() resets retryAttempt")
+
+      // Stage 12: widgetActive = false cancels a pending retryTimer.
+      service.refresh()
+      stage = 12
+      return
+    }
+
+    if (stage === 12) {
+      if (updateProc.running || observedCalls < 13) {
+        callsFile.reload()
+        return
+      }
+      assertTrue(retryTimer.running, "second exit 2 arms retryTimer")
+      mockShell.activeBarId = "omarchy.bar"
+      mockPluginRegistry.inBarState = false
+      mockShell.shellConfig = ({ version: 1, rev: 3 })
+      assertTrue(!service.widgetActive, "widgetActive becomes false when removed from bar")
+      assertTrue(!retryTimer.running, "widgetActive=false stops pending retryTimer")
+      assertTrue(service.retryAttempt === 0, "widgetActive=false resets retryAttempt")
       finish()
     }
   }
@@ -280,8 +364,10 @@ ShellRoot {
     service = serviceComp.createObject(host)
     assertTrue(service !== null, "Service.qml instantiates before shell injection")
     updateProc = processOf(service)
+    retryTimer = retryTimerOf(service)
     assertTrue(updateProc !== null, "Service.qml owns a Process child")
-    if (!updateProc) {
+    assertTrue(retryTimer !== null, "Service.qml owns a non-repeating retry Timer")
+    if (!updateProc || !retryTimer) {
       finish()
       return
     }

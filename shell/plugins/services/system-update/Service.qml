@@ -15,6 +15,8 @@ Item {
   property bool retryOnFailure: false
   property bool checkInvalidated: false
   readonly property int checkIntervalMs: 21600000
+  property var retryDelaysMs: [60000, 120000, 300000]
+  property int retryAttempt: 0
   // First-party services stay loaded when the widget is removed from the bar;
   // stop background polling unless the widget is placed in the default bar, a
   // replacement bar is active, or this service is a local clone.
@@ -28,25 +30,47 @@ Item {
     return elapsed < 0 || elapsed >= checkIntervalMs
   }
 
-  function refresh() {
-    if (updateProc.running) {
-      retryOnFailure = true
-      return
-    }
+  function resetRetry() {
+    retryTimer.stop()
+    retryAttempt = 0
+    retryOnFailure = false
+  }
+
+  function startCheck() {
+    if (updateProc.running) return
     retryOnFailure = false
     updateProc.running = true
   }
 
+  function scheduleRetry() {
+    if (!widgetActive || offline || retryAttempt >= retryDelaysMs.length) return
+    retryTimer.interval = retryDelaysMs[retryAttempt++]
+    retryTimer.restart()
+  }
+
+  function refresh() {
+    resetRetry()
+    if (updateProc.running) {
+      retryOnFailure = true
+      return
+    }
+    startCheck()
+  }
+
   function clear() {
     checkInvalidated = updateProc.running
-    retryOnFailure = false
+    resetRetry()
     updateAvailable = false
     lastCheckedMs = Date.now()
     if (widgetActive) refreshTimer.restart()
   }
 
   onWidgetActiveChanged: {
-    if (widgetActive && needsRefresh()) refresh()
+    if (!widgetActive) {
+      resetRetry()
+      return
+    }
+    if (needsRefresh()) refresh()
   }
 
   ShellIpc {
@@ -70,11 +94,13 @@ Item {
       if (current && (exitCode === 0 || exitCode === 1)) {
         root.updateAvailable = exitCode === 0
         root.lastCheckedMs = Date.now()
-        root.retryOnFailure = false
+        root.resetRetry()
         if (root.widgetActive) refreshTimer.restart()
       } else if (root.retryOnFailure) {
         root.retryOnFailure = false
         Qt.callLater(root.refresh)
+      } else if (current) {
+        root.scheduleRetry()
       }
     }
   }
@@ -82,9 +108,21 @@ Item {
   // Recheck when NetworkManager reports full connectivity only if no check has
   // succeeded yet (slow Wi-Fi at boot) or the interval elapsed while asleep.
   readonly property bool online: Networking.connectivity === NetworkConnectivity.Full
+  // NetworkManager reports None/Portal/Limited when known offline; Unknown
+  // covers non-NetworkManager setups and early startup before D-Bus answers.
+  readonly property bool offline: Networking.connectivity === NetworkConnectivity.None
+    || Networking.connectivity === NetworkConnectivity.Portal
+    || Networking.connectivity === NetworkConnectivity.Limited
   onOnlineChanged: {
     if (!online || !widgetActive || !needsRefresh()) return
     root.refresh()
+  }
+  onOfflineChanged: if (offline) resetRetry()
+
+  Timer {
+    id: retryTimer
+    repeat: false
+    onTriggered: if (root.widgetActive && !root.offline) root.startCheck()
   }
 
   Timer {
