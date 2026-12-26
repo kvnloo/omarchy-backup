@@ -15,9 +15,16 @@ from .client import VoiceAPIClient
 class VoiceTurnPreview:
   """Keep speculative model output private until the committed request matches."""
 
-  def __init__(self, brain, endpoint, prepare_pcm, rate, history, voice, speed, accept_text, language=""):
+  def __init__(self, brain, endpoint, prepare_pcm, rate, history, voice, speed, accept_text,
+               language="", external_stt=None, has_primary_stt=True):
     self._brain = brain
-    self._client = VoiceAPIClient(endpoint)
+    self._client = (
+      VoiceAPIClient(endpoint, external_stt=external_stt)
+      if external_stt is not None
+      else VoiceAPIClient(endpoint)
+    )
+    if hasattr(self._client, "_has_stt"):
+      self._client._has_stt = has_primary_stt
     self._voice = voice
     self._speed = speed
     self._language = language
