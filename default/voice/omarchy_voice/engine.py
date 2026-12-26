@@ -57,6 +57,7 @@ from .client import (
   VoiceAPIClient,
   VoiceEndpoint,
   VoiceServerBusy,
+  describe_external_stt,
   discover_external_stt,
   discover_voice_model,
   ensure_voice_model_running,
@@ -2071,7 +2072,8 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
     english_fallback = language == "en" and not language_matches(("en",), requested_language)
     allow_desktop_actions = not endpoint.remote and not english_fallback
     with ModelHold(endpoint):
-      client = VoiceAPIClient(endpoint, external_stt=discover_external_stt(_load_voice_config()))
+      external_stt = None if endpoint.remote else discover_external_stt(_load_voice_config())
+      client = VoiceAPIClient(endpoint, external_stt=external_stt)
       brain = None
       try:
         client.connect()
@@ -2230,6 +2232,7 @@ def collect_doctor_report() -> dict:
       if voice_model is not None
       else None
     ),
+    "stt_override": describe_external_stt(_load_voice_config()),
     "audio": {
       "pw_record": shutil.which("pw-record") is not None,
       "pw_play": shutil.which("pw-play") is not None,
