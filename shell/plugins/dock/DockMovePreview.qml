@@ -5,6 +5,7 @@ import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
+import "DockModel.js" as DockModel
 
 // Where the dock would land while it is dragged by its apps button: an
 // outline of it on the nearest edge, jumping between edges as the pointer
@@ -23,8 +24,10 @@ PanelWindow {
   readonly property bool vertical: edge === "left" || edge === "right"
   readonly property var monitor: Hyprland.monitorFor(screen)
   // The space other surfaces, such as the bar, reserve: left, top, right,
-  // bottom. The dock keeps clear of it, and so does its outline.
-  readonly property var reserved: monitor && monitor.lastIpcObject && monitor.lastIpcObject.reserved ? monitor.lastIpcObject.reserved : [0, 0, 0, 0]
+  // bottom. The dock's own exclusiveZone is removed so the outline stays on
+  // the screen edge when visibility is always.
+  readonly property var rawReserved: monitor && monitor.lastIpcObject && monitor.lastIpcObject.reserved ? monitor.lastIpcObject.reserved : [0, 0, 0, 0]
+  readonly property var reserved: DockModel.externalReserved(rawReserved, dock ? dock.position : "bottom", dock ? dock.moveExclusiveZone : 0)
 
   visible: !!dock && dock.moveScreen === showOn && edge !== ""
   color: "transparent"
