@@ -91,6 +91,30 @@ if [[ $exec_line =~ (^|[[:space:]])(\$TERMINAL|xdg-terminal-exec)[[:space:]].*-e
 fi
 
 if is_user_desktop_file; then
+  # A user entry can shadow a packaged launcher (like our Falkon wrapper).
+  # Deleting only the copy would leave the package installed and expose the
+  # packaged launcher again, so uninstall the package behind it instead.
+  system_file=""
+  for dir in "${desktop_dirs[@]}"; do
+    is_user_desktop_dir=0
+    for user_dir in "${user_desktop_dirs[@]}"; do
+      [[ $dir == "$user_dir" ]] && is_user_desktop_dir=1
+    done
+    if (( ! is_user_desktop_dir )) && [[ -f $dir/$desktop_file_name ]]; then
+      system_file="$dir/$desktop_file_name"
+      break
+    fi
+  done
+
+  if [[ -n $system_file ]] && package_name="$(pacman -Qqo -- "$system_file" 2>/dev/null | head -1)" && [[ -n $package_name ]]; then
+    display_name="${entry_name:-$desktop_name}"
+    quoted_package="$(printf '%q' "$package_name")"
+    quoted_display="$(printf '%q' "$display_name")"
+    quoted_user_file="$(printf '%q' "$desktop_file")"
+    uninstall_in_terminal "echo Uninstalling $quoted_display...; sudo pacman -Rns $quoted_package && rm -f -- $quoted_user_file"
+    exit 0
+  fi
+
   display_name="${entry_name:-$desktop_name}"
   rm -f -- "$desktop_file"
   update-desktop-database -- "${desktop_file%/*}" &>/dev/null || true
