@@ -507,6 +507,67 @@ omarchy_dock visibility off >/dev/null
 omarchy_dock visibility first-app >/dev/null
 pass "turning the dock off brings minimized windows back"
 
+# A minimized window without a tag has no workspace to go back to, so it lands
+# on the focused monitor's workspace instead of staying stranded on the dock's
+# hidden workspace, and the visible minimized workspace closes behind it.
+cat >"$mock_bin/hyprctl" <<STUB
+#!/bin/bash
+case "\$1" in
+  clients) printf '[{"address":"0xabc","workspace":{"name":"special:minimized"},"tags":["omarchy-minimized-from-3"]},{"address":"0xdef","workspace":{"name":"special:minimized"},"tags":[]}]\\n' ;;
+  monitors) printf '[{"name":"eDP-1","focused":true,"activeWorkspace":{"id":6},"specialWorkspace":{"name":"special:minimized"}}]\\n' ;;
+  dispatch) printf '%s\\n' "\$2" >>"\$TMPDIR/hyprctl.log" ;;
+esac
+STUB
+: >"$TMPDIR/hyprctl.log"
+omarchy_dock visibility off >/dev/null
+grep -qxF 'hl.dsp.window.move({ workspace = "3", follow = false, window = "address:0xabc" })' "$TMPDIR/hyprctl.log" &&
+  grep -qxF 'hl.dsp.window.move({ workspace = "6", follow = false, window = "address:0xdef" })' "$TMPDIR/hyprctl.log" &&
+  grep -qxF 'hl.dsp.focus({ monitor = "eDP-1" })' "$TMPDIR/hyprctl.log" &&
+  grep -qxF 'hl.dsp.workspace.toggle_special("minimized")' "$TMPDIR/hyprctl.log" ||
+  fail "turning the dock off sends an untagged minimized window to the focused workspace and closes the minimized workspace" "$(cat "$TMPDIR/hyprctl.log")"
+omarchy_dock visibility first-app >/dev/null
+pass "turning the dock off restores an untagged minimized window and closes the minimized workspace"
+
+# Minimizing a window that already waits on the dock's hidden workspace without
+# a tag sends it to the focused workspace instead of leaving it stranded, and
+# closes the minimized workspace the user is looking at.
+cat >"$mock_bin/hyprctl" <<STUB
+#!/bin/bash
+case "\$1" in
+  clients) printf '[{"address":"0xabc","workspace":{"id":99,"name":"special:minimized"},"tags":[]}]\\n' ;;
+  monitors) printf '[{"name":"eDP-1","focused":true,"activeWorkspace":{"id":4},"specialWorkspace":{"name":"special:minimized"}}]\\n' ;;
+  dispatch) printf '%s\\n' "\$2" >>"\$TMPDIR/hyprctl.log" ;;
+esac
+STUB
+: >"$TMPDIR/hyprctl.log"
+minimize 0xabc
+grep -qxF 'hl.dsp.focus({ monitor = "eDP-1" })' "$TMPDIR/hyprctl.log" &&
+  grep -qxF 'hl.dsp.workspace.toggle_special("minimized")' "$TMPDIR/hyprctl.log" &&
+  grep -qxF 'hl.dsp.focus({ workspace = "4" })' "$TMPDIR/hyprctl.log" &&
+  ! grep -q 'window.move' "$TMPDIR/hyprctl.log" ||
+  fail "minimizing an untagged window on the dock's workspace focuses the active workspace and closes the minimized workspace" "$(cat "$TMPDIR/hyprctl.log")"
+pass "minimizing an untagged window on the dock's workspace recovers to the active workspace"
+
+# Minimizing a regular window while the dock's hidden workspace is showing
+# closes it, so the user does not stay on a workspace that just emptied out.
+cat >"$mock_bin/hyprctl" <<STUB
+#!/bin/bash
+case "\$1" in
+  clients) printf '[{"address":"0xdef","workspace":{"id":2}}]\\n' ;;
+  activewindow) printf '{"address":"0xdef","workspace":{"id":2}}\\n' ;;
+  monitors) printf '[{"name":"eDP-1","focused":true,"activeWorkspace":{"id":2},"specialWorkspace":{"name":"special:minimized"}}]\\n' ;;
+  dispatch) printf '%s\\n' "\$2" >>"\$TMPDIR/hyprctl.log" ;;
+  eval) printf 'eval %s\\n' "\$2" | paste -sd ' ' >>"\$TMPDIR/hyprctl.log" ;;
+esac
+STUB
+: >"$TMPDIR/hyprctl.log"
+minimize
+grep -qxF 'hl.dsp.window.move({ workspace = "special:minimized", follow = false, window = "address:0xdef" })' "$TMPDIR/hyprctl.log" &&
+  grep -qxF 'hl.dsp.focus({ monitor = "eDP-1" })' "$TMPDIR/hyprctl.log" &&
+  grep -qxF 'hl.dsp.workspace.toggle_special("minimized")' "$TMPDIR/hyprctl.log" ||
+  fail "minimizing while the minimized workspace is showing closes it" "$(cat "$TMPDIR/hyprctl.log")"
+pass "minimizing a window closes a visible minimized workspace"
+
 require_quickshell "app grid context menu test"
 qml_fixture_scratch
 trap 'qml_fixture_cleanup; rm -rf "$TMPDIR"' EXIT
