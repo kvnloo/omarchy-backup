@@ -139,3 +139,37 @@ for answer in '' 'not-a-property' 'fail'; do
   fi
 done
 pass "a logind that does not answer leaves the lid open"
+
+# omarchy-hw-laptop-open answers the same questions inverted, for the
+# fingerprint PAM gate: the common lid-open path must exit 0 so pam_exec does
+# not LOG_ERR on every sudo/polkit auth (#10254), and a shut lid must still
+# fail it — including on laptops whose lid only logind reads, which a helper
+# that took every missing ACPI lid file for an open lid would get wrong.
+run_lid_open() {
+  OMARCHY_ACPI_LID_PATH="$acpi_lid" \
+    OMARCHY_INPUT_CLASS_PATH="$input_class" \
+    BUSCTL_LOG="$busctl_log" \
+    PATH="$stub_bin:$ROOT/bin:$PATH" \
+    OMARCHY_TEST_LID_STATE="$1" \
+    "$ROOT/bin/omarchy-hw-laptop-open"
+}
+
+printf 'closed\n' >"$acpi_lid/LID0/state"
+if run_lid_open 'b false'; then
+  fail "a closed ACPI lid fails the open helper"
+fi
+printf 'open\n' >"$acpi_lid/LID0/state"
+run_lid_open 'b true' || fail "an open ACPI lid passes the open helper"
+pass "an ACPI lid answers through the open helper, inverted"
+
+rm -f "$acpi_lid/LID0/state"
+input_device input1 "Apple SMC power/lid events" 1
+if run_lid_open 'b true'; then
+  fail "a closed lid switch logind reads fails the open helper"
+fi
+run_lid_open 'b false' || fail "an open lid switch logind reads passes the open helper"
+pass "a lid switch logind reads still decides through the open helper"
+
+input_device input1 "Apple SMC power/lid events" 0
+run_lid_open 'fail' || fail "a machine without a lid is always open"
+pass "a machine without a lid is always open"

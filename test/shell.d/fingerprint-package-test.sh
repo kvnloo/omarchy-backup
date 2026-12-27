@@ -1,10 +1,12 @@
 #!/bin/bash
 #
-# The fingerprint setup installs libfprint-git when no libfprint provider is
-# present, or when only Arch stock libfprint is. A community fork that already
-# provides libfprint must not be replaced, and a package transaction must
-# restart fprintd so enroll does not talk to a stale .so. The real
-# omarchy-pkg-missing runs; pacman and the privileged calls are stubbed.
+# The fingerprint setup installs libfprint-git when no package provides
+# libfprint, or when only Arch stock libfprint does. A community fork that
+# already provides it must not be replaced, a package transaction must
+# restart fprintd (and stop when it can't) so enroll does not talk to a
+# stale .so, and the lid gate is written only when its helper is installed
+# at the path PAM will run. The real omarchy-pkg-missing runs; pacman and
+# the privileged calls are stubbed.
 
 set -euo pipefail
 
@@ -32,14 +34,14 @@ case "$1" in
   *) echo "Unexpected privileged call: $*" >> "$CALL_LOG"; exit 99 ;;
 esac
 STUB
-# INSTALLED lists installed package names, one per line.
-# PROVIDES maps query=provider for pacman -Qq provides resolution (forks).
+# INSTALLED lists installed package names, one per line. -Q answers for a
+# package by its own name only, the way the real one does; -T is provides
+# aware, so PROVIDES maps query=provider for the forks.
 cat > "$scratch/bin/pacman" <<'STUB'
 #!/bin/bash
 resolve() {
   local query=$1
   if grep -qx "$query" <<< "${INSTALLED:-}"; then
-    printf '%s\n' "$query"
     return 0
   fi
   local line provider target
@@ -48,7 +50,6 @@ resolve() {
     target=${line%%=*}
     provider=${line#*=}
     if [[ $target == "$query" ]] && grep -qx "$provider" <<< "${INSTALLED:-}"; then
-      printf '%s\n' "$provider"
       return 0
     fi
   done <<< "${PROVIDES:-}"
@@ -56,22 +57,15 @@ resolve() {
 }
 
 case "$1" in
-  -Qq)
-    shift
-    [[ ${1:-} == -- ]] && shift
-    found=0
-    for query in "$@"; do
-      if out=$(resolve "$query"); then
-        printf '%s\n' "$out"
-        found=1
-      fi
-    done
-    (( found ))
-    ;;
   -Q)
     shift
     [[ ${1:-} == -- ]] && shift
-    resolve "${1:-}" >/dev/null
+    grep -qx "${1:-}" <<< "${INSTALLED:-}"
+    ;;
+  -T)
+    shift
+    [[ ${1:-} == -- ]] && shift
+    resolve "${1:-}"
     ;;
   -S)
     printf 'pacman %s\n' "$*" >> "$CALL_LOG"
@@ -83,6 +77,7 @@ STUB
 cat > "$scratch/bin/systemctl" <<'STUB'
 #!/bin/bash
 printf 'systemctl %s\n' "$*" >> "$CALL_LOG"
+exit "${RESTART_STATUS:-0}"
 STUB
 # Both fail unless ENROLL_STATUS or VERIFY_STATUS says otherwise, stopping
 # before PAM. ENROLL_OUTPUT is what fprintd-enroll prints first.
@@ -129,8 +124,20 @@ STUB
 chmod +x "$scratch/bin/omarchy-apply-lock"
 
 export TEST_LOCK_PAM="$scratch/omarchy-lock-fingerprint"
+# The lid gate's helper and the PAM files point at this scratch tree, so what
+# setup asks sudo to write is asserted against fixtures, never the host's.
+gate_helper="$scratch/lid-gate-helper"
+printf '#!/bin/bash\nexit 0\n' >"$gate_helper"
+chmod +x "$gate_helper"
+mkdir -p "$scratch/pam.d"
+: >"$scratch/pam.d/sudo"
+: >"$scratch/pam.d/polkit-1"
 setup_script="$scratch/omarchy-setup-security-fingerprint"
-sed "s|/etc/pam.d/omarchy-lock-fingerprint|$TEST_LOCK_PAM|g" "$ROOT/bin/omarchy-setup-security-fingerprint" > "$setup_script"
+sed -e "s|/etc/pam.d/omarchy-lock-fingerprint|$TEST_LOCK_PAM|g" \
+  -e "s|/usr/bin/omarchy-hw-laptop-open|$gate_helper|g" \
+  -e "s|/etc/pam.d/sudo|$scratch/pam.d/sudo|g" \
+  -e "s|/etc/pam.d/polkit-1|$scratch/pam.d/polkit-1|g" \
+  "$ROOT/bin/omarchy-setup-security-fingerprint" > "$setup_script"
 chmod +x "$setup_script"
 
 run_setup() {
@@ -162,7 +169,9 @@ grep -qx 'systemctl try-restart fprintd.service' "$CALL_LOG" ||
   fail "stock replacement restarts fprintd"
 pass "installed stock libfprint is replaced without a removal step"
 
-INSTALLED=$'libfprint-git\nfprintd\nusbutils' run_setup
+# libfprint-git provides libfprint, so a rerun with it installed satisfies
+# the provides-aware check and touches no package.
+INSTALLED=$'libfprint-git\nfprintd\nusbutils' PROVIDES=$'libfprint=libfprint-git' run_setup
 if grep -q '^pacman' "$CALL_LOG"; then
   fail "a rerun with everything installed does not touch pacman"
 fi
@@ -190,6 +199,18 @@ if grep -qx enroll "$CALL_LOG"; then
 fi
 pass "a failed installation stops before enrollment"
 
+# A package change must restart fprintd, and a restart that fails stops setup
+# rather than enrolling against the stale in-memory library.
+RESTART_STATUS=1 run_setup
+grep -qx 'systemctl try-restart fprintd.service' "$CALL_LOG" ||
+  fail "a failed fprintd restart is surfaced, not hidden" "$(cat "$CALL_LOG")"
+if grep -qx enroll "$CALL_LOG"; then
+  fail "a failed fprintd restart prevents enrollment"
+fi
+grep -q 'Could not restart fprintd' "$scratch/output" ||
+  fail "a failed fprintd restart says why setup stopped" "$(cat "$scratch/output")"
+pass "a failed fprintd restart stops setup before enrollment"
+
 HARDWARE_STATUS=1 run_setup
 [[ ! -s $CALL_LOG ]] || fail "missing hardware stops before package operations"
 pass "missing hardware performs no package operations"
@@ -201,6 +222,32 @@ OMARCHY_PATH="$scratch" ENROLL_STATUS=0 VERIFY_STATUS=0 \
 [[ $(grep -E '^(enroll|verify|apply-lock)$' "$CALL_LOG") == $'enroll\nverify\napply-lock' ]] ||
   fail "setup configures lock recovery once, after enrollment and verification"
 pass "setup reuses apply-lock after enrollment and verification"
+
+# The silent lid gate is written into sudo and polkit before pam_fprintd, and
+# only when the helper is installed at the path PAM will run it: pam_exec on
+# a missing file fails, which would skip fingerprint on every auth.
+gate_line="pam sed -i /pam_fprintd\\.so/i auth      [success=ignore default=1] pam_exec.so quiet $gate_helper"
+grep -Fq "$gate_line $scratch/pam.d/sudo" "$CALL_LOG" ||
+  fail "setup gates sudo's fingerprint on the installed lid-open helper" "$(cat "$CALL_LOG")"
+grep -Fq "$gate_line $scratch/pam.d/polkit-1" "$CALL_LOG" ||
+  fail "setup gates polkit's fingerprint on the installed lid-open helper" "$(cat "$CALL_LOG")"
+pass "setup writes the silent lid gate into sudo and polkit"
+
+rm -f "$gate_helper"
+: > "$CALL_LOG"
+OMARCHY_PATH="$scratch" ENROLL_STATUS=0 VERIFY_STATUS=0 \
+  "$setup_script" > "$scratch/output" 2>&1 ||
+  fail "setup without the lid helper still configures fingerprint" "$(cat "$scratch/output")"
+if grep -Fq "$gate_line" "$CALL_LOG"; then
+  fail "setup without the lid helper writes no gate" "$(cat "$CALL_LOG")"
+fi
+grep -Fq "pam sed -i 1i auth      sufficient pam_fprintd.so $scratch/pam.d/sudo" "$CALL_LOG" ||
+  fail "setup without the lid helper still configures pam_fprintd" "$(cat "$CALL_LOG")"
+grep -q 'lid gate was skipped' "$scratch/output" ||
+  fail "setup says why the lid gate was skipped" "$(cat "$scratch/output")"
+pass "setup without the lid helper configures fingerprint ungated, and says so"
+printf '#!/bin/bash\nexit 0\n' >"$gate_helper"
+chmod +x "$gate_helper"
 
 # A reader its platform keeps off until the owner agrees is turned on before
 # enrolling; one the owner doesn't turn on stops setup with nothing enrolled.

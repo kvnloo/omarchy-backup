@@ -10,6 +10,15 @@ echo "Silence the fingerprint clamshell PAM gate on the common lid-open path"
 # Skipping it (default=1) would unlock with the lid shut. Leave that stack
 # alone; lid-closed skip on the lock screen belongs in the lock service.
 
+# The gate names /usr/bin/omarchy-hw-laptop-open by its packaged path. A
+# dev-linked checkout over a package that predates the helper never gets it
+# there, and pam_exec on the missing file would skip fingerprint on every
+# auth; leave whatever gate is in place alone instead.
+if [[ ! -x /usr/bin/omarchy-hw-laptop-open ]]; then
+  echo "Skipping: /usr/bin/omarchy-hw-laptop-open is not installed"
+  exit 0
+fi
+
 gate='auth      [success=ignore default=1] pam_exec.so quiet /usr/bin/omarchy-hw-laptop-open'
 
 for pam in /etc/pam.d/sudo /etc/pam.d/polkit-1; do

@@ -7,20 +7,27 @@ set -e
 
 
 setup_pam_config() {
-  # A clamshell gate runs before pam_fprintd in every stack: when the lid is
-  # shut the reader is unreachable, so fingerprint is skipped and PAM drops
-  # straight to the password prompt instead of blocking on the reader until it
-  # times out. Lid open → fingerprint, then password as the fallback.
+  # A clamshell gate runs before pam_fprintd: when the lid is shut the reader
+  # is unreachable, so fingerprint is skipped and PAM drops straight to the
+  # password prompt instead of blocking on the reader until it times out.
+  # Lid open → fingerprint, then password as the fallback.
   #
-  # pam_exec needs a literal absolute path (no env expansion). Point at the
-  # fixed /usr/bin path the omarchy package always provides, so the gate keeps
-  # working across package installs and dev-link — the latter overlays
-  # $OMARCHY_PATH trees but leaves /usr/bin untouched.
-  #
-  # Use omarchy-hw-laptop-open (exit 0 when open) so the common path does not
-  # make pam_exec LOG_ERR on every sudo/polkit auth (#10254). success=ignore
-  # continues to pam_fprintd; default=1 skips it when the lid is closed.
-  local fprintd_gate="auth      [success=ignore default=1] pam_exec.so quiet /usr/bin/omarchy-hw-laptop-open"
+  # The gate runs omarchy-hw-laptop-open (exit 0 when open) so the common
+  # path does not make pam_exec LOG_ERR on every sudo/polkit auth (#10254);
+  # success=ignore continues to pam_fprintd, default=1 skips it when the lid
+  # is closed. pam_exec needs a literal absolute path (no env expansion), and
+  # dev-link overlays $OMARCHY_PATH trees without touching /usr/bin, so the
+  # gate is written only when the helper is really installed there: on a
+  # package that predates it, pam_exec on the missing file fails and
+  # default=1 would skip fingerprint on every auth, lid open or not.
+  local gate_helper=/usr/bin/omarchy-hw-laptop-open
+  local fprintd_gate=
+
+  if [[ -x $gate_helper ]]; then
+    fprintd_gate="auth      [success=ignore default=1] pam_exec.so quiet $gate_helper"
+  else
+    echo "Note: $gate_helper is not installed, so the lid gate was skipped. Update the omarchy package to get it."
+  fi
 
   # Configure sudo
   if ! grep -q pam_fprintd.so /etc/pam.d/sudo; then
@@ -30,7 +37,7 @@ setup_pam_config() {
   # Drop any prior polarity of the gate, then insert the silent lid-open form
   # immediately before pam_fprintd so default=1 skips exactly that module.
   sudo sed -i -e '/omarchy-hw-laptop-closed/d' -e '/omarchy-hw-laptop-open/d' /etc/pam.d/sudo
-  if ! grep -q 'omarchy-hw-laptop-open' /etc/pam.d/sudo; then
+  if [[ -n $fprintd_gate ]] && ! grep -q 'omarchy-hw-laptop-open' /etc/pam.d/sudo; then
     echo "Adding clamshell gate to sudo..."
     sudo sed -i "/pam_fprintd\.so/i $fprintd_gate" /etc/pam.d/sudo
   fi
@@ -42,17 +49,15 @@ setup_pam_config() {
       sudo sed -i '1i auth      sufficient pam_fprintd.so' /etc/pam.d/polkit-1
     fi
     sudo sed -i -e '/omarchy-hw-laptop-closed/d' -e '/omarchy-hw-laptop-open/d' /etc/pam.d/polkit-1
-    if ! grep -q 'omarchy-hw-laptop-open' /etc/pam.d/polkit-1; then
+    if [[ -n $fprintd_gate ]] && ! grep -q 'omarchy-hw-laptop-open' /etc/pam.d/polkit-1; then
       echo "Adding clamshell gate to polkit..."
       sudo sed -i "/pam_fprintd\.so/i $fprintd_gate" /etc/pam.d/polkit-1
     fi
   else
     echo "Creating polkit configuration with fingerprint authentication..."
-    # omarchy:heredoc-expands paths=none -- $fprintd_gate is the literal PAM
-    # line defined above, shared with the two sed insertions so the gate cannot
-    # drift between files. The only path in it is the fixed /usr/bin one.
+    # The lid gate, when there is one, is inserted beside pam_fprintd by the
+    # same sed as sudo's so the two cannot drift.
     sudo tee /etc/pam.d/polkit-1 >/dev/null <<EOF
-$fprintd_gate
 auth      sufficient pam_fprintd.so
 auth      include system-auth
 
@@ -60,6 +65,10 @@ account   include system-auth
 password  include system-auth
 session   include system-auth
 EOF
+    if [[ -n $fprintd_gate ]]; then
+      echo "Adding clamshell gate to polkit..."
+      sudo sed -i "/pam_fprintd\.so/i $fprintd_gate" /etc/pam.d/polkit-1
+    fi
   fi
 }
 
@@ -155,20 +164,13 @@ fi
 
 # Prefer libfprint-git (tracks upstream ahead of Arch). Stock libfprint is
 # still replaced so a new reader only needs a pin bump in omarchy-pkgs. A
-# community fork that already provides libfprint / libfprint-2 must be left
-# alone — pacman -Qq is provides-aware, while omarchy-pkg-missing libfprint-git
-# is not, and --ask 4 would otherwise silently evict the working driver
-# (see #11899). After any package change, restart fprintd so enroll/verify
-# talk to the on-disk library instead of a stale in-memory .so.
-libfprint_pkgs=()
-while IFS= read -r pkg; do
-  [[ -n $pkg ]] && libfprint_pkgs+=("$pkg")
-done < <(pacman -Qq libfprint libfprint-2 libfprint-git 2>/dev/null | sort -u)
-
+# community fork that already provides libfprint is left alone: -Q finds
+# packages only by their own name, so a fork installed under its own package
+# name looks missing and --ask 4 would silently evict the working driver
+# (#11899). pacman -T is provides-aware, so it answers for any of them.
 need_packages=()
-if ((${#libfprint_pkgs[@]} == 0)) ||
-  { ((${#libfprint_pkgs[@]} == 1)) && [[ ${libfprint_pkgs[0]} == libfprint ]]; }; then
-  # Missing entirely, or only Arch stock — install / replace with libfprint-git.
+if omarchy-pkg-present libfprint || ! pacman -T -- libfprint &>/dev/null; then
+  # Only Arch stock libfprint, replaced by libfprint-git — or no provider.
   need_packages+=(libfprint-git)
 fi
 if omarchy-pkg-missing fprintd; then
@@ -185,8 +187,13 @@ if ((${#need_packages[@]} > 0)); then
   # driver in place.
   sudo pacman -S --needed --noconfirm --ask 4 "${need_packages[@]}"
   # D-Bus activation keeps a running fprintd mapped to the library that was
-  # just replaced; without a restart, enroll can "succeed" against the old .so.
-  sudo systemctl try-restart fprintd.service 2>/dev/null || true
+  # just replaced. try-restart is a no-op while fprintd is inactive, so a
+  # failure here is a real one: stop, rather than enroll against the stale
+  # in-memory library and report an apparently valid print.
+  if ! sudo systemctl try-restart fprintd.service; then
+    echo -e "\e[31mCould not restart fprintd after updating libfprint, so nothing was enrolled. Run 'sudo systemctl restart fprintd' and try again.\e[0m" >&2
+    exit 1
+  fi
 fi
 
 # Enroll first fingerprint

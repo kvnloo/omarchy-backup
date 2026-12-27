@@ -214,6 +214,15 @@ grep -Fx '0' "$trusted_uid" >/dev/null || fail "the trusted fprintd-list probe r
 grep -Fx "$target_user" "$trusted_args" >/dev/null || fail "the trusted fprintd-list probe receives the target user"
 [[ -s $password_pam && -s $fingerprint_pam ]] ||
   fail "the isolated root lock-helper run writes both scratch PAM fixtures"
+# The lock stack authenticates by fingerprint and carries no lid gate: it is a
+# PAM context of its own, where skipping pam_fprintd is unlock success, so a
+# shut lid must not turn into an unlock.
+grep -q 'pam_fprintd.so' "$fingerprint_pam" ||
+  fail "the lock fingerprint PAM stack authenticates by fingerprint"
+if grep -q 'omarchy-hw-laptop' "$fingerprint_pam"; then
+  fail "the lock fingerprint PAM stack carries no lid gate"
+fi
+pass "the lock fingerprint PAM stack authenticates by fingerprint, ungated by the lid"
 [[ -x $test_tmp/system-sleep/fprintd-resume ]] ||
   fail "the lock helper installs the resume hook beside the fingerprint PAM file"
 [[ -f $test_tmp/fprintd.service.d/10-stop-timeout.conf ]] ||
