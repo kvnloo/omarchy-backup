@@ -342,10 +342,14 @@ grep -F "without AVX2" "$test_tmp/err" >/dev/null || fail "the AVX2 guard names 
 [[ ! -s $DICTATION_LOG ]] || fail "an AVX2 build never records on a non-AVX2 CPU"
 PATH="$avx2_bin:$PATH" CPU_AVX2=1 omarchy-dictation-voxtype start
 grep -qx "voxtype record start" "$DICTATION_LOG" || fail "an AVX2 build records when the CPU has AVX2"
+: > "$DICTATION_LOG"
 if PATH="$avx2_bin:$PATH" CPU_AVX2=0 omarchy-dictation-voxtype toggle >"$test_tmp/out" 2>"$test_tmp/err"; then
   fail "toggling to record with an AVX2 build must fail on a CPU without AVX2"
 fi
 grep -F "without AVX2" "$test_tmp/err" >/dev/null || fail "the toggle guard names the reason"
+if grep -q '^voxtype status' "$DICTATION_LOG"; then
+  fail "an AVX2 build must not run voxtype status on a CPU without AVX2"
+fi
 pass "the voxtype record command blocks AVX2 builds on CPUs without AVX2"
 
 vulkan_bin="$test_tmp/vulkan-bin"
