@@ -2634,7 +2634,7 @@ Panel {
                 elide: Text.ElideRight
               }
 
-              Rectangle {
+              CornerRectangle {
                 id: ownModelRecommended
                 visible: ownModel.recommended
                 opacity: ownModel.shortfall ? 0.5 : 1
@@ -3718,7 +3718,7 @@ Panel {
 
   // A starter: its glyph and what it makes, on a soft tile that warms to the
   // accent on hover.
-  component StarterTile: Rectangle {
+  component StarterTile: CornerRectangle {
     id: tile
     signal clicked()
     signal hovered()
