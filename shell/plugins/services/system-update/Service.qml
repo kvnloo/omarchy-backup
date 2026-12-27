@@ -36,12 +36,6 @@ Item {
     retryOnFailure = false
   }
 
-  function startCheck() {
-    if (updateProc.running) return
-    retryOnFailure = false
-    updateProc.running = true
-  }
-
   function scheduleRetry() {
     if (!widgetActive || offline || retryAttempt >= retryDelaysMs.length) return
     retryTimer.interval = retryDelaysMs[retryAttempt++]
@@ -54,7 +48,7 @@ Item {
       retryOnFailure = true
       return
     }
-    startCheck()
+    updateProc.running = true
   }
 
   function clear() {
@@ -122,7 +116,7 @@ Item {
   Timer {
     id: retryTimer
     repeat: false
-    onTriggered: if (root.widgetActive && !root.offline) root.startCheck()
+    onTriggered: if (root.widgetActive && !root.offline) updateProc.running = true
   }
 
   Timer {

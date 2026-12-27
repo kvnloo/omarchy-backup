@@ -31,22 +31,6 @@ ShellRoot {
     if (!condition) fail(message)
   }
 
-  function processOf(item) {
-    for (var i = 0; i < item.data.length; i++) {
-      var child = item.data[i]
-      if (child && ("command" in child) && ("running" in child)) return child
-    }
-    return null
-  }
-
-  function retryTimerOf(item) {
-    for (var i = 0; i < item.data.length; i++) {
-      var child = item.data[i]
-      if (child && ("interval" in child) && ("repeat" in child) && !child.repeat) return child
-    }
-    return null
-  }
-
   function syncCallCount() {
     var text = (callsFile.text() || "").trim()
     observedCalls = text ? text.split(/\r?\n/).length : 0
@@ -363,10 +347,11 @@ ShellRoot {
 
     service = serviceComp.createObject(host)
     assertTrue(service !== null, "Service.qml instantiates before shell injection")
-    updateProc = processOf(service)
-    retryTimer = retryTimerOf(service)
-    assertTrue(updateProc !== null, "Service.qml owns a Process child")
-    assertTrue(retryTimer !== null, "Service.qml owns a non-repeating retry Timer")
+    var children = Array.from(service.data)
+    updateProc = children.find(child => child instanceof Process)
+    retryTimer = children.find(child => child instanceof Timer && !child.repeat)
+    assertTrue(!!updateProc, "Service.qml owns a Process child")
+    assertTrue(!!retryTimer, "Service.qml owns a non-repeating retry Timer")
     if (!updateProc || !retryTimer) {
       finish()
       return
