@@ -164,12 +164,14 @@ fi
 
 # Prefer libfprint-git (tracks upstream ahead of Arch). Stock libfprint is
 # still replaced so a new reader only needs a pin bump in omarchy-pkgs. A
-# community fork that already provides libfprint is left alone: -Q finds
-# packages only by their own name, so a fork installed under its own package
-# name looks missing and --ask 4 would silently evict the working driver
-# (#11899). pacman -T is provides-aware, so it answers for any of them.
+# community fork that already provides libfprint is left alone: pacman 7.1's
+# targeted -Q falls back to installed providers, so it answers for a fork
+# installed under its own package name too, and --ask 4 would silently evict
+# the working driver (#11899). -Qq lists exact package names, so only stock
+# libfprint itself matches the first check; pacman -T is provides-aware, so
+# it answers for any of them.
 need_packages=()
-if omarchy-pkg-present libfprint || ! pacman -T -- libfprint &>/dev/null; then
+if pacman -Qq 2>/dev/null | grep -qx libfprint || ! pacman -T -- libfprint &>/dev/null; then
   # Only Arch stock libfprint, replaced by libfprint-git — or no provider.
   need_packages+=(libfprint-git)
 fi
@@ -185,14 +187,22 @@ if ((${#need_packages[@]} > 0)); then
   # Conflicts with stock libfprint: --noconfirm would answer N; --ask 4 accepts
   # the replacement in one transaction so a failed install leaves the existing
   # driver in place.
+  # fprintd is restarted only when the transaction actually changed the
+  # installed packages, comparing exact names before and after: a no-op one
+  # (--needed with everything already there) must not restart the service and
+  # interrupt a fingerprint check in progress elsewhere, such as a sudo prompt.
+  packages_before=$(pacman -Qq 2>/dev/null | grep -xF -e libfprint-git -e fprintd -e usbutils || true)
   sudo pacman -S --needed --noconfirm --ask 4 "${need_packages[@]}"
-  # D-Bus activation keeps a running fprintd mapped to the library that was
-  # just replaced. try-restart is a no-op while fprintd is inactive, so a
-  # failure here is a real one: stop, rather than enroll against the stale
-  # in-memory library and report an apparently valid print.
-  if ! sudo systemctl try-restart fprintd.service; then
-    echo -e "\e[31mCould not restart fprintd after updating libfprint, so nothing was enrolled. Run 'sudo systemctl restart fprintd' and try again.\e[0m" >&2
-    exit 1
+  packages_after=$(pacman -Qq 2>/dev/null | grep -xF -e libfprint-git -e fprintd -e usbutils || true)
+  if [[ $packages_before != "$packages_after" ]]; then
+    # D-Bus activation keeps a running fprintd mapped to the library that was
+    # just replaced. try-restart is a no-op while fprintd is inactive, so a
+    # failure here is a real one: stop, rather than enroll against the stale
+    # in-memory library and report an apparently valid print.
+    if ! sudo systemctl try-restart fprintd.service; then
+      echo -e "\e[31mCould not restart fprintd after updating libfprint, so nothing was enrolled. Run 'sudo systemctl restart fprintd' and try again.\e[0m" >&2
+      exit 1
+    fi
   fi
 fi
 

@@ -2,11 +2,13 @@
 #
 # The fingerprint setup installs libfprint-git when no package provides
 # libfprint, or when only Arch stock libfprint does. A community fork that
-# already provides it must not be replaced, a package transaction must
-# restart fprintd (and stop when it can't) so enroll does not talk to a
-# stale .so, and the lid gate is written only when its helper is installed
-# at the path PAM will run. The real omarchy-pkg-missing runs; pacman and
-# the privileged calls are stubbed.
+# already provides it must not be replaced, a package transaction restarts
+# fprintd only when it actually changed the installed packages — a no-op
+# one must not interrupt a fingerprint check in progress — and stops when a
+# needed restart fails, so enroll does not talk to a stale .so. The lid gate
+# is written only when its helper is installed at the path PAM will run.
+# The real omarchy-pkg-missing runs; pacman and the privileged calls are
+# stubbed.
 
 set -euo pipefail
 
@@ -34,22 +36,26 @@ case "$1" in
   *) echo "Unexpected privileged call: $*" >> "$CALL_LOG"; exit 99 ;;
 esac
 STUB
-# INSTALLED lists installed package names, one per line. -Q answers for a
-# package by its own name only, the way the real one does; -T is provides
-# aware, so PROVIDES maps query=provider for the forks.
+# INSTALLED lists installed package names, one per line, and PROVIDES maps
+# query=provider for the forks. -Q answers for a package by its own name or,
+# the way pacman 7.1's targeted -Q really does, by falling back to an
+# installed provider; -Qq lists exact names only; -T is provides-aware. -S
+# applies its transaction to a state file (PACMAN_STATE), replacing a
+# conflicting stock libfprint, so what later queries see really changed.
+export PACMAN_STATE="$scratch/pacman-state"
 cat > "$scratch/bin/pacman" <<'STUB'
 #!/bin/bash
+current() {
+  if [[ -f $PACMAN_STATE ]]; then cat "$PACMAN_STATE"; else printf '%s\n' "${INSTALLED:-}"; fi
+}
 resolve() {
-  local query=$1
-  if grep -qx "$query" <<< "${INSTALLED:-}"; then
-    return 0
-  fi
-  local line provider target
+  local query=$1 line provider target
+  current | grep -qx "$query" && return 0
   while IFS= read -r line; do
     [[ -z $line ]] && continue
     target=${line%%=*}
     provider=${line#*=}
-    if [[ $target == "$query" ]] && grep -qx "$provider" <<< "${INSTALLED:-}"; then
+    if [[ $target == "$query" ]] && current | grep -qx "$provider"; then
       return 0
     fi
   done <<< "${PROVIDES:-}"
@@ -57,10 +63,11 @@ resolve() {
 }
 
 case "$1" in
+  -Qq) current ;;
   -Q)
     shift
     [[ ${1:-} == -- ]] && shift
-    grep -qx "${1:-}" <<< "${INSTALLED:-}"
+    resolve "${1:-}"
     ;;
   -T)
     shift
@@ -69,7 +76,19 @@ case "$1" in
     ;;
   -S)
     printf 'pacman %s\n' "$*" >> "$CALL_LOG"
-    exit "${INSTALL_STATUS:-0}"
+    [[ ${INSTALL_STATUS:-0} == 0 ]] || exit "${INSTALL_STATUS}"
+    printf '%s\n' "${INSTALLED:-}" > "$PACMAN_STATE"
+    for pkg in "$@"; do
+      case $pkg in
+        --*) ;;
+        libfprint-git)
+          grep -vx -- libfprint "$PACMAN_STATE" > "$PACMAN_STATE.tmp" || true
+          mv "$PACMAN_STATE.tmp" "$PACMAN_STATE"
+          grep -qx libfprint-git "$PACMAN_STATE" || echo libfprint-git >> "$PACMAN_STATE"
+          ;;
+        *) grep -qx "$pkg" "$PACMAN_STATE" || echo "$pkg" >> "$PACMAN_STATE" ;;
+      esac
+    done
     ;;
   *) printf 'pacman %s\n' "$*" >> "$CALL_LOG"; exit 99 ;;
 esac
@@ -142,6 +161,7 @@ chmod +x "$setup_script"
 
 run_setup() {
   : > "$CALL_LOG"
+  rm -f "$PACMAN_STATE"
   if OMARCHY_PATH="$scratch" "$setup_script" > "$scratch/output" 2>&1; then
     fail "setup stops on the simulated enrollment or installation failure"
   fi
@@ -170,7 +190,10 @@ grep -qx 'systemctl try-restart fprintd.service' "$CALL_LOG" ||
 pass "installed stock libfprint is replaced without a removal step"
 
 # libfprint-git provides libfprint, so a rerun with it installed satisfies
-# the provides-aware check and touches no package.
+# the provides-aware check and touches no package. The stub's -Q falls back
+# to installed providers the way pacman 7.1's really does, so this is the
+# machine Greptile worried about: fully configured, where a provider-aware
+# libfprint query must not read as stock libfprint to replace.
 INSTALLED=$'libfprint-git\nfprintd\nusbutils' PROVIDES=$'libfprint=libfprint-git' run_setup
 if grep -q '^pacman' "$CALL_LOG"; then
   fail "a rerun with everything installed does not touch pacman"
@@ -192,6 +215,19 @@ if grep -q '^systemctl' "$CALL_LOG"; then
 fi
 grep -qx enroll "$CALL_LOG" || fail "a forked libfprint still reaches enrollment"
 pass "a working libfprint fork is left alone"
+
+# Even when selection does ask for a package — here -T cannot see the
+# fork's provides, so libfprint-git is requested again — a transaction that
+# changes nothing must not restart fprintd: that would interrupt a
+# fingerprint check in progress elsewhere, such as a sudo prompt.
+INSTALLED=$'libfprint-git\nfprintd\nusbutils' run_setup
+grep -qx 'pacman -S --needed --noconfirm --ask 4 libfprint-git' "$CALL_LOG" ||
+  fail "a transaction still runs when the provides check can't see the fork"
+if grep -q '^systemctl' "$CALL_LOG"; then
+  fail "a transaction that changes nothing does not restart fprintd"
+fi
+grep -qx enroll "$CALL_LOG" || fail "a no-op transaction still reaches enrollment"
+pass "a transaction that changes nothing does not restart fprintd"
 
 INSTALL_STATUS=1 run_setup
 if grep -qx enroll "$CALL_LOG"; then
@@ -217,6 +253,7 @@ pass "missing hardware performs no package operations"
 
 # Successful setup must reuse the same lock/recovery installer as updates.
 : > "$CALL_LOG"
+rm -f "$PACMAN_STATE"
 OMARCHY_PATH="$scratch" ENROLL_STATUS=0 VERIFY_STATUS=0 \
   "$setup_script" > "$scratch/output" 2>&1 || fail "successful enrollment configures authentication"
 [[ $(grep -E '^(enroll|verify|apply-lock)$' "$CALL_LOG") == $'enroll\nverify\napply-lock' ]] ||
@@ -235,6 +272,7 @@ pass "setup writes the silent lid gate into sudo and polkit"
 
 rm -f "$gate_helper"
 : > "$CALL_LOG"
+rm -f "$PACMAN_STATE"
 OMARCHY_PATH="$scratch" ENROLL_STATUS=0 VERIFY_STATUS=0 \
   "$setup_script" > "$scratch/output" 2>&1 ||
   fail "setup without the lid helper still configures fingerprint" "$(cat "$scratch/output")"
@@ -254,6 +292,7 @@ chmod +x "$gate_helper"
 [[ $(grep -E '^(resolve .*|dispatch .*|enroll)$' "$CALL_LOG") == $'resolve enable-fingerprint\ndispatch enable-fingerprint\nenroll' ]] ||
   fail "the platform turns its reader on before enrollment, resolved as the user first" "$(cat "$CALL_LOG")"
 : > "$CALL_LOG"
+rm -f "$PACMAN_STATE"
 if INSTALLED=$'libfprint-git\nfprintd\nusbutils' ENABLE_STATUS=1 ENROLL_STATUS=0 VERIFY_STATUS=0 \
   OMARCHY_PATH="$scratch" "$setup_script" > "$scratch/output" 2>&1; then
   fail "a reader the owner doesn't turn on stops setup"
@@ -262,6 +301,7 @@ fi
   fail "a reader that wasn't turned on is never enrolled, and setup says why" "$(cat "$CALL_LOG"; cat "$scratch/output")"
 # The owner may read past sudo's timeout, so sudo is checked again after the hook.
 : > "$CALL_LOG"
+rm -f "$PACMAN_STATE"
 INSTALLED=$'libfprint-git\nfprintd\nusbutils' ENROLL_STATUS=0 VERIFY_STATUS=0 \
   OMARCHY_PATH="$scratch" "$setup_script" > "$scratch/output" 2>&1 || fail "setup with a platform hook succeeds"
 [[ $(grep -E '^(dispatch .*|sudo authenticated|enroll)$' "$CALL_LOG") == $'sudo authenticated\ndispatch enable-fingerprint\nsudo authenticated\nenroll' ]] &&
@@ -273,11 +313,13 @@ pass "the platform turns its reader on before enrollment, and setup stops if it 
 # be resolved sets up the same way, saying so: a reader its platform keeps off
 # stays off, and any other reader enrolls as on every platform.
 : > "$CALL_LOG"
+rm -f "$PACMAN_STATE"
 INSTALLED=$'libfprint-git\nfprintd\nusbutils' ENABLE_HOOK= ENROLL_STATUS=0 VERIFY_STATUS=0 \
   OMARCHY_PATH="$scratch" "$setup_script" > "$scratch/output" 2>&1 || fail "a platform without the hook sets up as before"
 ! grep -q '^dispatch ' "$CALL_LOG" && grep -qx enroll "$CALL_LOG" ||
   fail "a platform without the hook enrolls without a privileged dispatch" "$(cat "$CALL_LOG")"
 : > "$CALL_LOG"
+rm -f "$PACMAN_STATE"
 INSTALLED=$'libfprint-git\nfprintd\nusbutils' RESOLVE_STATUS=2 ENROLL_STATUS=0 VERIFY_STATUS=0 \
   OMARCHY_PATH="$scratch" "$setup_script" > "$scratch/output" 2>&1 || fail "a hook that can't be resolved doesn't stop setup" "$(cat "$scratch/output")"
 ! grep -q '^dispatch ' "$CALL_LOG" && grep -qx enroll "$CALL_LOG" && grep -q "couldn't be checked, so a reader the platform keeps off stays off" "$scratch/output" ||
@@ -285,6 +327,7 @@ INSTALLED=$'libfprint-git\nfprintd\nusbutils' RESOLVE_STATUS=2 ENROLL_STATUS=0 V
 pass "a platform without the hook runs nothing as root for it, and one that can't be told sets up as before"
 
 rm -f "$TEST_LOCK_PAM"
+rm -f "$PACMAN_STATE"
 if OMARCHY_PATH="$scratch" ENROLL_STATUS=0 VERIFY_STATUS=0 LOCK_SETUP_UNKNOWN=1 \
   "$setup_script" > "$scratch/output" 2>&1; then
   fail "an inconclusive lock installer cannot report successful lock setup"
@@ -322,6 +365,7 @@ pass "each scan type gets its own instruction, and an unnamed one is told to tou
 # can't say which, so a press reader is never told to swipe.
 check_verify_prompt() {
   : > "$CALL_LOG"
+rm -f "$PACMAN_STATE"
   INSTALLED=$'libfprint-git\nfprintd\nusbutils' SCAN_TYPE=$1 ENROLL_STATUS=0 VERIFY_STATUS=1 \
     OMARCHY_PATH="$scratch" "$setup_script" > "$scratch/output" 2>&1 || true
   grep -qF "Now let's verify that it's working correctly. $2" "$scratch/output" ||
@@ -354,6 +398,7 @@ pass "enrollment results read as instructions, and a failed enrollment still fai
 # A failed verify fails setup and leaves PAM and the lock screen alone; the
 # success path's order is checked above.
 : > "$CALL_LOG"
+rm -f "$PACMAN_STATE"
 if INSTALLED=$'libfprint-git\nfprintd\nusbutils' SCAN_TYPE=press ENROLL_STATUS=0 VERIFY_STATUS=1 \
   OMARCHY_PATH="$scratch" "$setup_script" > "$scratch/output" 2>&1; then
   fail "a failed verify fails setup" "$(cat "$scratch/output")"
