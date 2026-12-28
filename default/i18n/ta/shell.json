@@ -488,6 +488,7 @@
     "other": "%1 தேர்ந்தெடுக்கப்பட்டது"
   },
   "menuBar.about": "Omarchy பற்றி",
+  "menuBar.applications": "பயன்பாடுகள்…",
   "menuBar.closeWindow": "சாளரத்தை மூடு",
   "menuBar.copy": "நகலெடு",
   "menuBar.cut": "வெட்டு",
@@ -857,7 +858,6 @@
   "vm.memory": "RAM %1 / %2",
   "vm.missing": "PATH இல் omamox கிடைக்கவில்லை",
   "vm.newVm": "புதிய VM (N)",
-  "vm.noImage": "அடிப்படைப் படிமம் இல்லை — முதலில் ஒன்றை முத்திரையிடவும் அல்லது இறக்குமதி செய்யவும்",
   "vm.noInstances": "இன்னும் நிகழ்வுகள் இல்லை",
   "vm.offline": "Daemon அணைந்துள்ளது — omamox.service ஐத் தொடங்கவும்",
   "vm.openApp": "Omamox-ஐத் திற (O)",
@@ -865,6 +865,8 @@
   "vm.openingTerminal": "%1-க்கு முனையத்தைத் திறக்கிறது…",
   "vm.parseError": "Omamox நிலையைப் பாகுபடுத்த முடியவில்லை",
   "vm.paused": "இடைநிறுத்தம்",
+  "vm.pullImage": "Omarchy Cloud ஐ இழு",
+  "vm.pullingCloud": "Omarchy Cloud ஐ இழுக்கிறது…",
   "vm.ready": "தயார்",
   "vm.running": "இயங்குகிறது",
   "vm.runningCount": {
