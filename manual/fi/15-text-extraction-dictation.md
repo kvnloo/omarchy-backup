@@ -1,45 +1,45 @@
 # Tekstin poiminta ja sanelu
 
-Kaksi tapaa saada tekstiä kirjoittamatta sitä: poimi se mistä tahansa näytöllä näkyvästä tai puhu se.
+Kaksi tapaa saada tekstiä kirjoittamatta sitä: poimi se mistä tahansa ruudulla tai puhu se.
 
 ### Tekstin poiminta
 
-Paina `Super + Ctrl + Print Screen` valitaksesi näytöltä alueen tekstin poimintaa varten. Tesseract, avoimen lähdekoodin OCR (tekstintunnistus) -moottori, muuntaa sitten valinnan nopeasti tekstiksi ja sijoittaa sen leikepöydälle. Paina sitten vain `Super + V` liittääksesi sen. Se löytyy myös Omarchyn valikosta kohdasta _Trigger > Capture_ muiden [kaappaustyökalujen](14-screenshots-recording.md) ohella.
+Paina `Super + Ctrl + Print Screen` valitaksesi ruudulta alueen tekstin poimintaa varten. Tesseract, avoimen lähdekoodin OCR (tekstintunnistus) -moottori, muuntaa valinnan sitten nopeasti tekstiksi ja sijoittaa sen leikepöydälle. Sitten painat vain `Super + V` liittääksesi sen. Se löytyy myös Omarchy-valikon kohdasta _Trigger > Capture_ muiden [kaappaustyökalujen](14-screenshots-recording.md) joukosta.
 
-Tämä on erittäin hyödyllistä osoitteiden poimimiseen kuvien alatunnisteista tai verkkosivujen otsikoihin upotetuista puhelinnumeroista.
+Tämä on erittäin hyödyllistä osoitteiden nappaamiseen kuvien alatunnisteista tai verkkosivujen otsikoihin upotetuista puhelinnumeroista.
 
-![Ilmoitus, joka vahvistaa, että valinnan teksti kopioitiin leikepöydälle](images/text-extraction.webp)
+![Ilmoitus, joka vahvistaa, että valinnasta poimittu teksti kopioitiin leikepöydälle](images/text-extraction.webp)
 
 ### Sanelu
 
-Pidä `Right Alt` painettuna ja puhu, niin saneltu teksti ilmestyy kohdistettuun syöttöalueeseen, kun päästät irti. Tai paina `Alt + Space` aloittaaksesi sanelun ja uudelleen lopettaaksesi sen.
+Pidä `Right Alt` painettuna ja puhu, niin saneltu teksti ilmestyy kohdistettuun syöttökenttään, kun päästät irti. Tai paina `Alt + Space` aloittaaksesi sanelun ja uudelleen lopettaaksesi sen.
 
-Tuettuja sanelun taustaohjelmia (ohjelmia, jotka tekevät litteroinnin) on neljä, ja samat pikanäppäimet toimivat niistä jokaisen kanssa. Valitse yksi Omarchyn valikosta kohdasta _Setup > Defaults > Dictation_. Taustaohjelman valinta asentaa sen tarvittaessa ja tekee siitä sanelun oletuksen.
+Tuetuna on neljä sanelun taustajärjestelmää (ohjelmat, jotka tekevät litteroinnin), ja samat pikanäppäimet toimivat jokaisen kanssa. Valitse yksi Omarchy-valikon kohdasta _Setup > Defaults > Dictation_. Taustajärjestelmän valitseminen asentaa sen tarvittaessa ja tekee siitä sanelun oletuksen.
 
-| Backend | Miten se toimii | Asetukset |
+| Taustajärjestelmä | Miten se toimii | Asetukset |
 | --- | --- | --- |
-| [Superwhisper](https://superwhisper.com/) | Oletus uusissa asennuksissa, käyttää pilvikäsittelyä ilman offline-mallien latauksia | Sen oma asetusikkuna, jossa valitset pilvi- tai paikallisen käsittelyn. `omarchy update` pitää sen ajan tasalla |
-| [Omarchy](https://github.com/omacom/omarchy-dictation) | Toimii kokonaan omalla koneellasi, ilman tiliä tai taustapalvelua. 430MB lataus ja lisäksi noin 440MB Intel Panther Lakella, jossa se toimii NPU:lla. Poistaa myös "öö"-täytesanat ja väärät aloitukset | Ei mitään asetettavaa. Kuuntelun aikana mikrofonikuvake näkyy yläpalkissa ja hehku seuraa ääntäsi ikkunan alareunaa pitkin |
-| [Voxtype](https://voxtype.io/) | Toimii omalla koneellasi. Lataa englannin perusmallin, joka vie 150MB | Vaihda mallia komennolla `voxtype setup model`, ja muut asetukset tiedostossa `~/.config/voxtype/config.toml` |
-| [Hex](https://anoma.ly/hex/) | Toimii omalla koneellasi. Lataa puhemallinsa asennuksen aikana ja toimii `hex.service`-käyttäjäpalveluna | Avaa sen ikkuna yläpalkin ilmaisinalueen kuvakkeesta tai suorittamalla `hex` vaihtaaksesi mallia ja muita asetuksia |
+| [Superwhisper](https://superwhisper.com/) | Oletus tuoreissa asennuksissa kaikissa muissa kielissä, käyttää pilvikäsittelyä ilman offline-mallien latauksia | Sen oma asetusikkuna, jossa valitset pilvi- tai paikallisen käsittelyn. `omarchy update` pitää sen ajan tasalla |
+| [Omarchy](https://github.com/omacom/omarchy-dictation) | Oletus tuoreissa asennuksissa arabiassa, kiinassa, hollannissa, englannissa, ranskassa, saksassa, kreikassa, italiassa, japanissa, koreassa, puolassa, portugalissa, espanjassa ja vietnamissa, ja se kuulee itse, mitä niistä puhut. Toimii kokonaan omalla koneellasi, ilman tiliä tai taustapalvelua. 430MB:n lataus, plus noin 440MB Intel Panther Lakella, jossa se toimii NPU:lla. Poistaa myös "um"-täytesanat ja väärät aloitukset | Ei mitään asetettavaa. Kun se kuuntelee, musiikki ja videot keskeytyvät, mikrofonikuvake näkyy yläpalkissa ja hehku seuraa ääntäsi ikkunan alareunaa pitkin |
+| [Voxtype](https://voxtype.io/) | Toimii omalla koneellasi. Lataa englannin perusmallin, joka vie 150MB | Vaihda malli komennolla `voxtype setup model`, ja muut asetukset tiedostossa `~/.config/voxtype/config.toml` |
+| [Hex](https://anoma.ly/hex/) | Toimii omalla koneellasi. Lataa puhemallinsa asennuksen aikana ja toimii `hex.service`-käyttäjäpalveluna | Avaa sen ikkuna yläpalkin lokerokuvakkeesta tai suorittamalla `hex` vaihtaaksesi mallia ja muita asetuksia |
 
 Suorita `omarchy default dictation` nähdäksesi, mikä on valittuna.
 
 Muutama asia, jotka kannattaa tietää näppäimistä:
 
-- `Right Alt` käynnistää sanelun myös yhdessä toisen muokkausnäppäimen kanssa, joten käytä `Left Alt` -näppäintä pikanäppäimissä, jotka tarvitsevat Alt-näppäintä.
-- Näppäimistöasetteluissa, joissa `Right Alt` on AltGr, myös silloin kun vaihdat sellaiseen asetteluun, pidä sitä hetki yksinään painettuna sanellaksesi. AltGr painettuna yhdessä toisen näppäimen kanssa kirjoittaa silti merkkinsä.
-- Superwhisperin valinta poistaa käytöstä sen oman pohjassa pidettävän pikanäppäimen ja asettaa sen omaksi vaihtopikanäppäimeksi `Ctrl + Alt + Space`, joten se pysyy erillään Omarchyn tallennusnäppäimistä. Superwhisper vaatii vähintään yhden oman tallennuspikanäppäimen, ja sen peruutuspikanäppäin pysyy käytettävissä. Superwhisperin määrityksiä ei tarvita hakemistossa `~/.config/hypr/`.
-- Jos otit sanelun käyttöön ennen kuin `Alt + Space` tuli oletukseksi, sinulla voi yhä olla `F9` push-to-talk-toiminnolle tai `Super + Ctrl + X` sanelun vaihtamiseen. Agenttipaneeli käyttää myös yhdistelmää `Super + Ctrl + X`. Vapauta nuo näppäimet sovelluksille ja paneelille poistamalla kaikki vanhat sanelusidonnat kohdasta _Setup > Keyboard > Keybindings_.
+- `Right Alt` käynnistää sanelun myös, kun sitä käytetään yhdessä toisen määritenäppäimen kanssa, joten käytä `Left Alt` pikanäppäimissä, jotka tarvitsevat Alt-näppäintä.
+- Näppäimistöasetteluissa, joissa `Right Alt` on AltGr, myös silloin, kun tällainen asettelu on yksi niistä, joihin vaihdat, pidä sitä hetki yksinään painettuna sanellaksesi. AltGr painettuna yhdessä toisen näppäimen kanssa kirjoittaa silti oman merkkinsä.
+- Superwhisperin valitseminen poistaa käytöstä sen oman pohjassa pidettävän pikanäppäimen ja asettaa sen omaksi vaihtopikanäppäimekseen `Ctrl + Alt + Space`, pitäen sen erillään Omarchyn tallennusnäppäimistä. Superwhisper vaatii vähintään yhden oman tallennuspikanäppäimen, ja sen peruutuspikanäppäin pysyy käytettävissä. Superwhisperin määritystä ei tarvita hakemistossa `~/.config/hypr/`.
+- Jos määritit sanelun ennen kuin `Alt + Space` tuli oletukseksi, sinulla saattaa edelleen olla `F9` paina-ja-puhu-toiminnolle tai `Super + Ctrl + X` sanelun vaihtamiseen. Agenttipaneeli käyttää myös näppäinyhdistelmää `Super + Ctrl + X`. Vapauta nämä näppäimet sovelluksille ja paneelille poistamalla kaikki vanhat sanelusidokset kohdasta _Setup > Keyboard > Keybindings_.
 
-Käytä omissa pikanäppäimissäsi ja skripteissäsi komentoja `omarchy dictation start`, `omarchy dictation stop` ja `omarchy dictation toggle`. Valittu taustaohjelma hoitaa tallennuksen ja litteroinnin.
+Omia pikanäppäimiä ja skriptejä varten käytä komentoja `omarchy dictation start`, `omarchy dictation stop` ja `omarchy dictation toggle`. Valittu taustajärjestelmä hoitaa tallennuksen ja litteroinnin.
 
-### Uuden taustaohjelman lisääminen
+### Toisen taustajärjestelmän lisääminen
 
-Lisätaustaohjelmat voidaan integroida muuttamatta Omarchyä:
+Lisätaustajärjestelmät voivat integroitua muuttamatta Omarchya:
 
-- Tarjoa `PATH`-polussa suoritettava tiedosto nimeltä `omarchy-dictation-<backend>`, joka hyväksyy komennot `start`, `stop` ja `toggle`, palaa nopeasti ja palauttaa epäonnistuessaan nollasta poikkeavan tilakoodin. Komennon `stop` on onnistuttava, kun palveluntarjoaja on joutilaana tai ei ole käytettävissä.
-- Tarjoa asennusta varten `omarchy-install-dictation-<backend>`; `omarchy default dictation <backend>` käynnistää sen. Se määrittää palveluntarjoajan ja kutsuu onnistuneen asennuksen jälkeen komentoa `omarchy-dictation-use <backend>`, joka pysäyttää edellisen taustaohjelman ja tallentaa valinnan.
-- Taustaohjelmien nimissä käytetään pieniä kirjaimia, numeroita ja yhdysmerkkejä.
-- Lisää Defaults-valikkoon kohta Omarchyn valikkolaajennuksen kautta kutsumaan kyseistä valitsinta.
+- Tarjoa `PATH`-polussa suoritettava tiedosto nimeltä `omarchy-dictation-<backend>`, joka hyväksyy komennot `start`, `stop` ja `toggle` ja palautuu nopeasti, epäonnistuessaan nollasta poikkeavalla tilakoodilla. Komennon `stop` on onnistuttava, kun palveluntarjoaja on käyttämättömänä tai ei käytettävissä.
+- Tarjoa `omarchy-install-dictation-<backend>` asennusta varten; `omarchy default dictation <backend>` käynnistää sen. Se määrittää palveluntarjoajan ja kutsuu onnistuneen asennuksen jälkeen komentoa `omarchy-dictation-use <backend>`, joka pysäyttää edellisen taustajärjestelmän ja tallentaa valinnan.
+- Taustajärjestelmien nimet käyttävät pieniä kirjaimia, numeroita ja väliviivoja.
+- Lisää Defaults-valikkoon merkintä Omarchy-valikkolaajennuksen kautta kutsumaan kyseistä valitsinta.
 - Valinnainen työpöytäintegraatio voi sijaita tiedostossa `${XDG_CONFIG_HOME:-$HOME/.config}/<backend>/shortcuts.lua`.

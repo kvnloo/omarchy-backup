@@ -868,6 +868,7 @@
   "desktopIcons.terminal": "Terminal",
   "desktopIcons.trash": "Trash",
   "menuBar.about": "About Omarchy",
+  "menuBar.applications": "Applications…",
   "menuBar.closeWindow": "Close Window",
   "menuBar.copy": "Copy",
   "menuBar.cut": "Cut",
@@ -957,5 +958,6 @@
   "vm.startService": "Start omamox.service to launch VMs",
   "vm.missing": "omamox not found in PATH",
   "vm.offline": "Daemon off — start omamox.service",
-  "vm.noImage": "No base image — seal or import one first"
+  "vm.pullImage": "Pull Omarchy Cloud",
+  "vm.pullingCloud": "Pulling Omarchy Cloud…"
 }

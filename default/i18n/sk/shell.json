@@ -501,6 +501,7 @@
     "other": "%1 vybratých"
   },
   "menuBar.about": "O aplikácii Omarchy",
+  "menuBar.applications": "Aplikácie…",
   "menuBar.closeWindow": "Zavrieť okno",
   "menuBar.copy": "Kopírovať",
   "menuBar.cut": "Vystrihnúť",
@@ -873,7 +874,6 @@
   "vm.memory": "RAM %1 / %2",
   "vm.missing": "omamox sa nenašiel v PATH",
   "vm.newVm": "Nová VM (N)",
-  "vm.noImage": "Chýba základný obraz — najprv jeden zapečatiť alebo importovať",
   "vm.noInstances": "Zatiaľ žiadne inštancie",
   "vm.offline": "Démon je vypnutý — spustiť omamox.service",
   "vm.openApp": "Otvoriť Omamox (O)",
@@ -881,6 +881,8 @@
   "vm.openingTerminal": "Otvára sa terminál pre %1…",
   "vm.parseError": "Nepodarilo sa spracovať stav Omamox",
   "vm.paused": "Pozastavené",
+  "vm.pullImage": "Stiahnuť Omarchy Cloud",
+  "vm.pullingCloud": "Sťahuje sa Omarchy Cloud…",
   "vm.ready": "Pripravené",
   "vm.running": "Beží",
   "vm.runningCount": {
