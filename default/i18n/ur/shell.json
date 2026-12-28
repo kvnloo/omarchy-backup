@@ -488,6 +488,7 @@
     "other": "%1 منتخب"
   },
   "menuBar.about": "Omarchy کے بارے میں",
+  "menuBar.applications": "ایپلیکیشنز…",
   "menuBar.closeWindow": "ونڈو بند کریں",
   "menuBar.copy": "کاپی",
   "menuBar.cut": "کاٹیں",
@@ -857,7 +858,6 @@
   "vm.memory": "RAM %1 / %2",
   "vm.missing": "PATH میں omamox نہیں ملا",
   "vm.newVm": "نئی VM (N)",
-  "vm.noImage": "کوئی بیس امیج نہیں — پہلے ایک سیل یا امپورٹ کریں",
   "vm.noInstances": "ابھی کوئی انسٹینس نہیں",
   "vm.offline": "ڈیمن بند ہے — omamox.service شروع کریں",
   "vm.openApp": "Omamox کھولیں (O)",
@@ -865,6 +865,8 @@
   "vm.openingTerminal": "%1 کے لیے ٹرمینل کھولا جا رہا ہے…",
   "vm.parseError": "Omamox اسٹیٹس پارس نہیں ہو سکا",
   "vm.paused": "موقوف",
+  "vm.pullImage": "Omarchy Cloud کھینچیں",
+  "vm.pullingCloud": "Omarchy Cloud کھینچا جا رہا ہے…",
   "vm.ready": "تیار",
   "vm.running": "چل رہا ہے",
   "vm.runningCount": {
