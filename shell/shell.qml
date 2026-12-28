@@ -473,12 +473,12 @@ ShellRoot {
   }
 
   function publicBarConfig() {
-    return PluginSnapshotCache.publicBarConfig(shell._shellConfigRevision, shell.barConfig)
+    return PluginSnapshotCache.publicBarConfig(shell._shellConfigRevision, shell.effectiveBarConfig())
   }
 
   function barConfigFor(manifest) {
     return !manifest || manifest.__isFirstParty
-      ? shell.barConfig : shell.publicBarConfig()
+      ? shell.effectiveBarConfig() : shell.publicBarConfig()
   }
 
   function publicBarWidgetSnapshot() {
@@ -841,7 +841,7 @@ ShellRoot {
     _pluginShellApiDescriptors = descriptorNext
     _pluginApiSyncState["shell:" + cacheKey] = {
       api: api,
-      barConfigJson: PluginSnapshotCache.barConfigJson(shell._shellConfigRevision, shell.barConfig),
+      barConfigJson: PluginSnapshotCache.barConfigJson(shell._shellConfigRevision, shell.effectiveBarConfig()),
       idleConfigJson: shell._publicIdleConfigJsonFor(manifest)
     }
     return api
@@ -909,7 +909,7 @@ ShellRoot {
     _pluginBarEntryShellApis = next
     _pluginApiSyncState["entry:" + cacheKey] = {
       api: api,
-      barConfigJson: PluginSnapshotCache.barConfigJson(shell._shellConfigRevision, shell.barConfig)
+      barConfigJson: PluginSnapshotCache.barConfigJson(shell._shellConfigRevision, shell.effectiveBarConfig())
     }
     return api
   }
@@ -1056,7 +1056,8 @@ ShellRoot {
     _pluginApiSyncQueued = false
     shell.prunePluginApis()
     var plugins = shell.pluginRegistry.installedPlugins
-    var barConfigJson = PluginSnapshotCache.barConfigJson(shell._shellConfigRevision, shell.barConfig)
+    // Config changes can trigger a sync before the barConfig binding refreshes.
+    var barConfigJson = PluginSnapshotCache.barConfigJson(shell._shellConfigRevision, shell.effectiveBarConfig())
     for (var id in _pluginRegistryApis) {
       var registryApi = _pluginRegistryApis[id]
       var manifest = plugins[id]

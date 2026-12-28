@@ -5,7 +5,7 @@
 var barConfigCache = { revision: -1, source: null, json: "" }
 var idleConfigCache = { revision: -1, source: null, json: "" }
 var barWidgetCache = { revision: -1, source: null, entries: [], metadataJson: "{}" }
-var manifestCache = { revision: -1, byId: ({}) }
+var manifestCache = { revision: -1, byId: Object.create(null) }
 
 function barConfigJson(revision, barConfig) {
   var source = barConfig || ({})
@@ -39,7 +39,7 @@ function publicManifestJson(revision, manifest) {
   if (!manifest) return ""
   if (manifestCache.revision !== revision) {
     manifestCache.revision = revision
-    manifestCache.byId = ({})
+    manifestCache.byId = Object.create(null)
   }
   var key = String(manifest.id || "")
   var cached = key ? manifestCache.byId[key] : null
@@ -96,7 +96,7 @@ function reset() {
   barConfigCache = { revision: -1, source: null, json: "" }
   idleConfigCache = { revision: -1, source: null, json: "" }
   barWidgetCache = { revision: -1, source: null, entries: [], metadataJson: "{}" }
-  manifestCache = { revision: -1, byId: ({}) }
+  manifestCache = { revision: -1, byId: Object.create(null) }
 }
 
 if (typeof module !== "undefined") {

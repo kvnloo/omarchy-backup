@@ -128,9 +128,153 @@ try {
 // Expected: 12 manifests + 1 barConfig + 1 idleConfig + 1 widget metadata map = 15 calls total
 // (vs 12*10 + 20*10 + 1*10 + 3*24*10 = 1050 uncached calls)
 assert(stringifyCalls === 15, `expected exactly 15 JSON.stringify calls for one revision burst, got ${stringifyCalls}`)
+
+// 4. Real shell/shell.qml host functions:
+//    (a) moveBarWidget / onShellConfigChanged updates replacement bar & hosted entry facades
+//        even when QML's shell.barConfig binding still holds the previous object
+//    (b) barWidgetRegistry.changed coalesces into one deferred syncPluginApis() that
+//        refreshes existing widget registry facades to the final revision & snapshot
+const vm = require('vm')
+const shellSource = fs.readFileSync(path.join(root, 'shell/shell.qml'), 'utf8')
+const extractFn = name => {
+  const match = shellSource.match(new RegExp(`  function ${name}\\([\\s\\S]*?\\n  \\}`))
+  assert(match, `shell/shell.qml defines ${name}()`)
+  return match[0]
+}
+const widgetConnMatch = shellSource.match(
+  /Connections\s*\{\s*target:\s*shell\.barWidgetRegistry\s*function onChanged\(\)\s*\{([\s\S]*?)\}\s*\}/
+)
+assert(widgetConnMatch, 'shell/shell.qml connects shell.barWidgetRegistry onChanged')
+
+cache.reset()
+const initialBar = {
+  position: 'top',
+  layout: {
+    left: [{ id: 'omarchy.audio' }],
+    centerBegin: [],
+    center: [],
+    centerEnd: [],
+    right: []
+  }
+}
+const movedBar = {
+  position: 'top',
+  layout: {
+    left: [],
+    centerBegin: [],
+    center: [],
+    centerEnd: [],
+    right: [{ id: 'omarchy.audio' }]
+  }
+}
+
+const callLaterQueue = []
+let syncInvocations = 0
+const replacementBarApi = { barConfig: null, idleConfig: null }
+const hostedEntryApi = { pluginId: 'omarchy.audio', barConfig: null }
+const widgetFacadeApi = { widgets: {}, revision: 0 }
+
+const shellCtx = {
+  PluginSnapshotCache: cache,
+  Util: { isPlainObject: v => !!v && typeof v === 'object' && !Array.isArray(v) },
+  Qt: { callLater: fn => callLaterQueue.push(fn) },
+  builtinShellConfig: { bar: { layout: { left: [], centerBegin: [], center: [], centerEnd: [], right: [] } } },
+  shellConfig: { version: 1, bar: initialBar, idle: { lock: 300 } },
+  barConfig: initialBar,
+  _shellConfigRevision: 1,
+  _pluginApiSyncQueued: false,
+  _pluginApiSyncState: {},
+  _pluginRegistryApis: {},
+  _pluginBarWidgetRegistryApis: { 'acme.bar': widgetFacadeApi },
+  _pluginShellApis: { 'acme.bar': replacementBarApi },
+  _pluginShellApiDescriptors: { 'acme.bar': { pluginId: 'acme.bar' } },
+  _pluginBarEntryShellApis: { 'acme.bar::omarchy.audio': hostedEntryApi },
+  pluginRegistry: {
+    installedPlugins: { 'acme.bar': { id: 'acme.bar', kinds: ['bar'] } },
+    isEnabled: () => true
+  },
+  barWidgetRegistry: {
+    revision: 0,
+    widgets: {}
+  },
+  prunePluginApis: () => {}
+}
+shellCtx.shell = shellCtx
+
+for (const fnName of [
+  'effectiveBarConfig',
+  'publicBarConfig',
+  'barConfigFor',
+  'publicBarWidgetSnapshot',
+  'publicIdleConfigFor',
+  '_publicIdleConfigJsonFor',
+  'schedulePluginApiSync',
+  'syncPluginApis'
+]) {
+  vm.runInNewContext(extractFn(fnName), shellCtx)
+}
+const realSyncPluginApis = shellCtx.syncPluginApis
+shellCtx.syncPluginApis = function() {
+  syncInvocations++
+  return realSyncPluginApis.apply(this, arguments)
+}
+vm.runInNewContext(`function _onBarWidgetRegistryChanged() { ${widgetConnMatch[1]} }`, shellCtx)
+
+// Initial sync populates facades with initialBar (audio in left)
+shellCtx.syncPluginApis()
+assert(replacementBarApi.barConfig.layout.left.length === 1 && replacementBarApi.barConfig.layout.right.length === 0,
+  'initial sync gives replacement bar initial layout')
+assert(hostedEntryApi.barConfig.layout.left.length === 1 && hostedEntryApi.barConfig.layout.right.length === 0,
+  'initial sync gives hosted entry initial layout')
+
+// Simulate moveBarWidget -> onShellConfigChanged BEFORE shell.barConfig binding refreshes:
+// shellConfig is updated to movedBar, while shell.barConfig intentionally still points to initialBar.
+shellCtx.shellConfig = { version: 1, bar: movedBar, idle: { lock: 300 } }
+shellCtx._shellConfigRevision++
+shellCtx.syncPluginApis()
+assert(replacementBarApi.barConfig.layout.left.length === 0
+  && replacementBarApi.barConfig.layout.right.length === 1
+  && replacementBarApi.barConfig.layout.right[0].id === 'omarchy.audio',
+  'replacement bar facade receives moved widget layout even before shell.barConfig binding refreshes')
+assert(hostedEntryApi.barConfig.layout.left.length === 0
+  && hostedEntryApi.barConfig.layout.right.length === 1
+  && hostedEntryApi.barConfig.layout.right[0].id === 'omarchy.audio',
+  'hosted entry facade receives moved widget layout even before shell.barConfig binding refreshes')
+assert(shellCtx.barConfigFor({ id: 'acme.bar', __isFirstParty: false }).layout.right.length === 1,
+  'barConfigFor(thirdParty) reads effectiveBarConfig()')
+assert(shellCtx.barConfigFor({ id: 'omarchy.bar', __isFirstParty: true }).layout.right.length === 1,
+  'barConfigFor(firstParty) reads effectiveBarConfig()')
+
+// Simulate burst of barWidgetRegistry.changed signals in a single tick
+syncInvocations = 0
+callLaterQueue.length = 0
+shellCtx.barWidgetRegistry.widgets = { 'omarchy.w1': { component: { id: 1 }, metadata: { displayName: 'W1' } } }
+shellCtx.barWidgetRegistry.revision = 1
+shellCtx._onBarWidgetRegistryChanged()
+shellCtx.barWidgetRegistry.widgets = {
+  'omarchy.w1': { component: { id: 1 }, metadata: { displayName: 'W1' } },
+  'omarchy.w2': { component: { id: 2 }, metadata: { displayName: 'W2' } }
+}
+shellCtx.barWidgetRegistry.revision = 2
+shellCtx._onBarWidgetRegistryChanged()
+shellCtx.barWidgetRegistry.widgets = { 'omarchy.w2': { component: { id: 2 }, metadata: { displayName: 'W2' } } }
+shellCtx.barWidgetRegistry.revision = 3
+shellCtx._onBarWidgetRegistryChanged()
+
+assert(syncInvocations === 0, 'barWidgetRegistry.changed does not run syncPluginApis synchronously')
+assert(callLaterQueue.length === 1, `barWidgetRegistry.changed coalesces 3 changes into 1 queued sync, got ${callLaterQueue.length}`)
+assert(widgetFacadeApi.revision === 0, 'widget facade is not refreshed until coalesced sync runs')
+
+// Flush the queued Qt.callLater callback
+while (callLaterQueue.length > 0) callLaterQueue.shift()()
+assert(syncInvocations === 1, `coalesced sync runs syncPluginApis exactly once, got ${syncInvocations}`)
+assert(widgetFacadeApi.revision === 3, `widget facade reaches final revision 3, got ${widgetFacadeApi.revision}`)
+assert(!widgetFacadeApi.widgets['omarchy.w1'] && widgetFacadeApi.widgets['omarchy.w2']
+  && widgetFacadeApi.widgets['omarchy.w2'].metadata.displayName === 'W2',
+  'widget facade sees final registry snapshot after coalesced sync')
 JS
 
-pass "PluginSnapshotCache isolates mutations, invalidates by revision, and serializes once per revision"
+pass "PluginSnapshotCache and shell.qml facade sync/coalescing pass"
 
 require_quickshell "shell facade snapshot cache runtime test"
 
