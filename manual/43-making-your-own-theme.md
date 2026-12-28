@@ -26,7 +26,7 @@ If you're making a light mode theme, set `mode = "light"` at the top of your `co
 
 ### Boot and login screens
 
-The screen that asks for the drive password at boot, and the login screen, draw the Omarchy logo in your theme's `accent` color on its `background`, with the password field in its `foreground` and `red` for a wrong password. There's nothing extra to ship for them, and a theme's `unlock.png` or `preview-unlock.png` isn't used. On Apple Silicon Macs, the drive password screen keeps Omarchy's default look whatever the theme.
+The screen that asks for the drive password at boot, and the login screen, draw the Omarchy logo in your theme's `accent` color on its `background`, with the password field in its `foreground` and `red` for a wrong password. There's nothing extra to ship for them, but a theme can: a `splash/unlock.png` takes the logo's place, and a `splash/shutdown.png` the shutdown screen's icon. Draw them as pixel art of up to 320 by 200 pixels and 16 colors. Bigger ones are shrunk to that. An `unlock.png` or `preview-unlock.png` beside `colors.toml` isn't used. On Apple Silicon Macs, the drive password screen keeps Omarchy's default look whatever the theme.
 
 ### Startup sound
 
@@ -83,7 +83,7 @@ Omarchy tells the two kinds apart by whether the theme has its own git repo insi
 
 ## One file for the whole theme
 
-A `theme.toml` can hold everything: the colors, how see-through terminals are, the windows' layout, gaps, corners, shadows and animations, the bar, menu and panels, the mouse cursors, and the logo in About. Then only the pictures sit beside it, and the older files are ignored. It can hold a light and a dark version of the theme too:
+A `theme.toml` can hold everything: the colors, how see-through terminals are, the windows' layout, gaps, corners, shadows, animations, titlebars and picture frames, the bar, menu and panels, the mouse cursors, and the logo in About. Then only the pictures sit beside it, and the older files are ignored. It can hold a light and a dark version of the theme too:
 
 ```toml
 [theme]
