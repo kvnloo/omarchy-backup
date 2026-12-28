@@ -14,6 +14,8 @@ import qs.Commons as Commons
 Item {
   id: root
 
+  property var shell: null
+
   // Dictate names the stream it records through, so its presence is the state.
   readonly property var stream: Pipewire.nodes.values.find(node => node.isStream && !node.isSink && node.name === "dictate") || null
   readonly property bool recording: !!stream
@@ -133,7 +135,7 @@ Item {
 
       // Width trails height, and only the voice moves the glass without motion.
       FrameAnimation {
-        running: window.visible
+        running: window.visible && !(root.shell && root.shell.sessionLocked)
         onTriggered: {
           var dt = Math.min(0.05, frameTime)
           if (!Style.reduceMotion) glass.t += dt
