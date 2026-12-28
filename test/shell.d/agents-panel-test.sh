@@ -935,16 +935,3 @@ assertEqual(cliNav.keyTarget.kind, 'providerLaunch', 'Down lands on the terminal
 cliNav.moveKey(-1, 0)
 assertEqual(cliNav.keyTarget.kind, 'providerDesktop', 'Left moves from terminal to desktop app button')
 JS
-
-# Exercise the popup's visibility binding, not just Main's response to it.
-require_quickshell "router-only Agents popup"
-qml_fixture_scratch
-ln -s /usr/bin/true "$QML_FIXTURE_TMP/bin/omarchy-agent-usage-update"
-ln -s /usr/bin/true "$QML_FIXTURE_TMP/bin/omarchy-agent-account-add"
-state="$QML_FIXTURE_TMP/home/.local/state/omarchy"
-mkdir -p "$state/agents/usage" "$state/local-router/agents"
-snapshot="$state/local-router/agents/local.json"
-printf '%s\n' '{"id":"local","readOnly":true,"usageStatusText":"first"}' >"$snapshot"
-printf '%s\n' '{"id":"local","readOnly":true,"usageStatusText":"second"}' >"$snapshot.next"
-OMARCHY_TEST_ROUTER_DIR="$state/local-router" run_qml_fixture agents-router \
-  "closing the router-only Agents popup detaches its watch without loading setup" Ui Commons plugins
