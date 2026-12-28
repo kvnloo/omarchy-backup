@@ -59,11 +59,15 @@ agy_payload = json.dumps({
     ]},
   ]}},
 })
-machine(agy_script=f"#!/bin/bash\nprintf '%s\\n' '{agy_payload}'\n", expiry=iso_in(-3600))
+machine(agy_script="", expiry=iso_in(-3600))
+(home() / "bin" / "agy").write_text(f"#!/bin/bash\nprintf '%s %s %s\\n' \"$HOME\" \"${{DBUS_SESSION_BUS_ADDRESS:-}}\" \"$*\" > \"{home()}/agy-call\"\nprintf '%s\\n' '{agy_payload}'\n")
 record, http = agy({})
 expect("agy CLI supplies Session, Weekly, and touched Claude/GPT Weekly with zero direct HTTP calls",
        ([(w["title"], round(w["percent"], 3), w["resetsAt"]) for w in record["limits"]], http.requests),
        ([("Session", 0.06, reset_early), ("Weekly", 0.52, reset_week), ("Claude/GPT Weekly", 0.815, reset_3p)], []), record)
+call = (home() / "agy-call").read_text().strip()
+check("the seated probe runs from a scratch HOME with the keyring off and its own server",
+      call.split()[0] != str(home()) and " disabled: " in call and "--no-server" in call)
 
 # agy 1.6 keeps a second entry for the same account, with its own tokens and
 # the plan: the one that lasts longer is read, as switching reads it.
@@ -176,9 +180,9 @@ expect("without agy, omp's and pi's Antigravity sign-ins are never used and no r
        (record["limits"], record["usageStatusText"], http.requests),
        ([], "Gemini limits unavailable", []), record)
 
-# Two accounts: the seated one is asked as the person, the other through agy
-# run with HOME set to a copy of its own home, the keyring out of reach, and
-# its own server.
+# Two accounts: the seated one and the added one are each asked through agy
+# run with HOME set to a scratch home holding only its own sign-in, the
+# keyring out of reach, and its own server.
 def payload(fraction):
   return json.dumps({"status": "SUCCESS", "command": {"name": "usage", "data": {"groups": [
     {"name": "Gemini Models", "buckets": [{"id": "gemini-5h", "window": "5h", "remaining_fraction": fraction, "reset_time": reset_early}]},

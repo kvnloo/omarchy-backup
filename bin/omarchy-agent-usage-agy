@@ -14,9 +14,12 @@ recorded; no other collector counts those. Limits come only from the official
 CLI, `agy -p /usage --output-format json`, which handles auth, token refresh,
 and Google's API itself: Antigravity's terms keep its sign-in inside the
 Antigravity runtime, so no token is ever sent anywhere by this collector, and
-no other harness's sign-in is read. Each account `omarchy agent account` added
-is asked through agy too, run with HOME set to a copy of its own home and the
-keyring out of reach. The agents panel only ever reads the JSON this prints.
+no other harness's sign-in is read. Every probe, the seated account's
+included, runs with HOME set to a scratch folder holding only that account's
+sign-in copy, the keyring out of reach and its own server, so agy never loads
+the person's MCP servers (a usage check that started them inside the bar's
+process charged their memory to the bar). The agents panel only ever reads
+the JSON this prints.
 """
 
 import argparse
@@ -280,28 +283,29 @@ def extract_limits(data):
 
 
 # Ask agy's own headless /usage command, so the official CLI handles auth,
-# token refresh, and Google's API itself. With `sign_in`, agy runs as that
-# account: HOME set to a scratch home holding only it, the keyring out of
-# reach so agy reads the file, and its own server, never the person's shared
-# one, which runs as whichever account is seated.
-def agy_usage(agy_bin, sign_in=None):
+# token refresh, and Google's API itself. agy runs as `sign_in` in a scratch
+# home holding only it, the keyring out of reach so agy reads the file, and
+# its own server, never the person's shared one or their MCP servers (which
+# a scratch home has no configuration for).
+def agy_usage(agy_bin, sign_in):
   auth_prompt = "authentication required."
   try:
     with tempfile.TemporaryDirectory(prefix="omarchy-agy-") as scratch:
       # Even with stdin closed, agy calls xdg-open if it needs to sign in.
       no_browser = Path(scratch) / "bin"
       no_browser.mkdir()
-      (no_browser / "xdg-open").symlink_to("/usr/bin/true")
-      env = {**os.environ, "PATH": str(no_browser) + os.pathsep + os.environ.get("PATH", os.defpath)}
-      command = [agy_bin, "-p", "/usage", "--output-format", "json", "--log-file", "/dev/null"]
-      if sign_in is not None:
-        probe_home = Path(scratch) / "home"
-        (probe_home / TOKEN_FILE).parent.mkdir(parents=True, mode=0o700)
-        fd = os.open(probe_home / TOKEN_FILE, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-          handle.write(sign_in)
-        env.update(HOME=str(probe_home), DBUS_SESSION_BUS_ADDRESS="disabled:")
-        command.append("--no-server")
+      # A script: uutils' true refuses to run under another name (xdg-open).
+      xdg_open = no_browser / "xdg-open"
+      xdg_open.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+      xdg_open.chmod(0o755)
+      probe_home = Path(scratch) / "home"
+      (probe_home / TOKEN_FILE).parent.mkdir(parents=True, mode=0o700)
+      fd = os.open(probe_home / TOKEN_FILE, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+      with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        handle.write(sign_in)
+      env = {**os.environ, "PATH": str(no_browser) + os.pathsep + os.environ.get("PATH", os.defpath),
+             "HOME": str(probe_home), "DBUS_SESSION_BUS_ADDRESS": "disabled:"}
+      command = [agy_bin, "-p", "/usage", "--output-format", "json", "--log-file", "/dev/null", "--no-server"]
       proc = subprocess.run(command, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30)
   except subprocess.TimeoutExpired as err:
     output = (err.stdout or b"") + (err.stderr or b"")
@@ -335,7 +339,7 @@ def agy_usage(agy_bin, sign_in=None):
 
 # One account's plan and limits, asked of agy. Its last good answer stands
 # in, marked stale, when the check fails, and spares a check made too soon.
-def collect_limits(entry, agy_bin, force, isolated=False):
+def collect_limits(entry, agy_bin, force):
   result = {"limits": [], "tierLabel": "", "accountName": "", "usageStatusText": "", "authHelpText": "", "live": False, "fetchedAtMs": 0, "retryAdvised": False}
   if not entry:
     result.update(usageStatusText="Waiting for auth", authHelpText=AUTH_HELP)
@@ -355,7 +359,7 @@ def collect_limits(entry, agy_bin, force, isolated=False):
     if not result["limits"]:
       result["usageStatusText"] = "Gemini limits unavailable"
     return result
-  limits, err_kind = agy_usage(agy_bin, entry["signIn"] if isolated else None)
+  limits, err_kind = agy_usage(agy_bin, entry["signIn"])
   if limits is not None:
     fetched = cache.save(limits, tierLabel=tier) if cache else now_ms()
     result.update(limits=limits, live=True, fetchedAtMs=fetched)
@@ -620,7 +624,7 @@ def main():
   accounts = [
     account_entry(account, limits, limits["tierLabel"], email=limits["accountName"] or str(account.get("email") or ""))
     for account, entry in zip(registered, entries)
-    for limits in [collect_limits(entry, agy_bin, args.force, isolated=True)]
+    for limits in [collect_limits(entry, agy_bin, args.force)]
   ]
 
   # The top-level fields describe the account agy runs as, so the bar icon
