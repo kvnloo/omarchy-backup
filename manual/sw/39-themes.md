@@ -1,48 +1,48 @@
 # Mandhari
 
-Mandhari huweka rangi na mandharinyuma ya mfumo mzima kwa wakati mmoja. Omarchy huja na mandhari ishirini na tatu nzuri. Unaweza kuchagua kati yao kupitia _Appearance > Theme > Choose_ katika menyu ya Omarchy (`Super + Space`) au kuruka moja kwa moja hadi kwenye kiteua mandhari kwa kutumia `Super + Ctrl + T`.
+Mandhari huweka rangi na mandharinyuma ya mfumo mzima kwa wakati mmoja. Omarchy huja na mandhari ishirini na tatu nzuri. Unaweza kuchagua kati yake kupitia _Appearance > Theme > Choose_ katika menyu ya Omarchy (`Super + Space`) au ruka moja kwa moja hadi kichagua mandhari kwa kutumia `Super + Ctrl + T`.
 
-Kila mandhari huweka mtindo wa eneo-kazi, terminali, Neovim, Activity Monitor (btop), kivinjari chako (Chrome, Chromium, Edge au Brave), na shell nzima ya Omarchy: upau wa juu, menyu, arifa, madirisha ibukizi ya sauti na mwangaza, na skrini ya kufunga. Kwa Obsidian, lazima uchague mwenyewe mandhari ya Omarchy kupitia _Appearance > Themes_ ndani ya programu.
+Kila mandhari hupamba eneo-kazi, terminali, Neovim, Activity Monitor (btop), kivinjari chako (Chrome, Chromium, Edge au Brave), na shell nzima ya Omarchy: upau wa juu, menyu, arifa, madirisha ibukizi ya sauti na mwangaza, na skrini ya kufunga. Kwa Obsidian, lazima uchague mwenyewe mandhari ya Omarchy kupitia _Appearance > Themes_ ndani ya programu.
 
-Mandhari zina seti ya picha za mandharinyuma ambazo unaweza kuchagua kati yao kwa kutumia `Super + Ctrl + W`. Tazama [mandharinyuma](40-backgrounds.md) kwa kuongeza zako mwenyewe.
+Mandhari zina mkusanyo wa picha za mandharinyuma ambazo unaweza kuchagua kati yake kwa kutumia `Super + Ctrl + W`. Tazama [mandharinyuma](40-backgrounds.md) kwa kuongeza zako mwenyewe.
 
-Unaweza kupata mandhari zaidi zaidi kwenye [ukurasa wa mandhari za ziada](https://omarchy.org/themes/) au hata [kutengeneza mandhari yako mwenyewe](43-making-your-own-theme.md).
+Kadi ya mwisho, _More themes_, hufungua mandhari zilizotengenezwa na jumuiya kwenye [themes.omarchy.org](https://themes.omarchy.org). Andika kutafuta, na ubonyeze `Enter` kusakinisha uliyochagua na kubadili uitumie. _Appearance > Theme > Update_ hupata matoleo yake mapya zaidi. Unaweza pia [kutengeneza mandhari yako mwenyewe](43-making-your-own-theme.md).
 
-### Viashirio vya kipanya
+### Vishale vya panya
 
-Fungua _Appearance > Cursors > Choose_ ili kuhakiki seti katika rangi zako za sasa. **Kite**, chaguo-msingi, ina kiashirio kilichokunjwa na pete inayozunguka. **Arcade** huoanisha kingo zenye ngazi na saa ya mchanga ya pikseli na aikoni za Arcade. Zote hufuata rangi zako unapobadilisha mandhari. Chagua **Adwaita** ili kurudi kwenye kiashirio cha kawaida.
+Fungua _Appearance > Cursors > Choose_ ili kuona mapema seti katika rangi zako za sasa. **Kite**, ya chaguomsingi, ina kionyeshi kilichokunjwa na duara linalozunguka. **Arcade** huoanisha kingo zenye ngazi na hourglass ya pikseli na aikoni za Arcade. **Monolith** ndiyo yenye utulivu: kabari isiyo na mkia, kingo zilizonyooka na pembe kali kote, na duara la vitalu kwa kusubiri. Zote tatu hufuata rangi zako unapobadilisha mandhari. Chagua **Adwaita** kurudi kwenye kionyeshi cha kawaida.
 
-Mandhari za viashirio unazojisakinishia mwenyewe, kutoka kwenye kifurushi au hadi `~/.local/share/icons`, huonekana katika kiteua hicho hicho zikiwa na hakiki yake yenyewe. Huhifadhi rangi zake zenyewe.
+Mandhari za vionyeshi unazojisakinishia mwenyewe, kutoka kwenye kifurushi au ndani ya `~/.local/share/icons`, huonekana kwenye kichaguzi hicho hicho zikiwa na onyesho lao la mapema. Zinabaki na rangi zao wenyewe.
 
-Unaweza pia kuendesha `omarchy cursors list`, `omarchy cursors current` na `omarchy cursors set Kite`. Sakinisha seti kutoka kwenye hazina ya Git chini ya _Appearance > Cursors > Install_ au kwa `omarchy cursors install <git-url>`. Ili kuondoa moja, tumia _Appearance > Cursors > Remove_ au `omarchy cursors remove <name>`. Kuondoa seti inayotumika hurejesha Kite.
+Unaweza pia kuendesha `omarchy cursors list`, `omarchy cursors current` na `omarchy cursors set Kite`. Sakinisha seti kutoka kwenye hazina ya Git chini ya _Appearance > Cursors > Install_ au kwa `omarchy cursors install <git-url>`. Kuondoa moja, tumia _Appearance > Cursors > Remove_ au `omarchy cursors remove <name>`. Kuondoa seti inayotumika humrudisha Kite.
 
-Kiashirio cha eneo-kazi hubadilika mara moja. Kama dirisha bado linaonyesha kiashirio kilichopita, funga na ufungue tena programu kutoka kwenye kizindua. Programu za Qt, Electron, XWayland na Flatpak zinaweza kuhifadhi kiashirio walichopakia wakati wa kuwasha. Terminali ambayo tayari ulikuwa umeifungua inaweza kupitisha chaguo lililopita kwa michakato yake mtoto.
+Kionyeshi cha eneo-kazi hubadilika mara moja. Kama dirisha bado linaonyesha kionyeshi cha awali, funga na ufungue tena programu kutoka kwenye kizindua. Programu za Qt, Electron, XWayland na Flatpak zinaweza kubaki na kionyeshi walichopakia wakati wa kuanza. Terminali ambayo tayari ilikuwa imefunguliwa inaweza kupitisha chaguo la awali kwa programu zake tanzu.
 
 ### Aikoni za programu
 
-Aikoni zilizo katika kizindua programu na doki huchorwa kwa rangi za mandhari yako, kwa hiyo hubadilika pamoja nayo. Hutoka kwenye seti ya aikoni, ambayo unaichagua tofauti na mandhari chini ya _Appearance > Icons > Choose_, kutoka kwenye hakiki za kila seti, kwa njia ile ile unavyochagua mandhari:
+Aikoni zilizo kwenye kizindua programu na kizinda huchorwa katika rangi za mandhari yako, hivyo hubadilika pamoja nayo. Hutoka kwenye seti ya aikoni, ambayo unaichagua tofauti na mandhari chini ya _Appearance > Icons > Choose_, kupitia maonyesho ya mapema ya kila seti, kwa njia ile ile unavyochagua mandhari:
 
-- _Papercraft_ ni chaguo-msingi: kila kitu kinachokuja kikiwa kimesakinishwa, kimechorwa kwa mtindo mmoja. Programu zinazojulikana kwa nembo yake, kama Chrome, HEY, au YouTube, huhifadhi umbo lake na kuchukua rangi za mandhari.
-- _Arcade_ huchora programu hizo hizo kama sanaa ya pikseli ya 8-bit, kama vile kiweko cha zamani cha michezo kingefanya.
+- _Papercraft_ ndiyo ya chaguomsingi: kila kitu kinachokuja kikiwa kimesakinishwa, kimechorwa kwa mtindo mmoja. Programu zinazojulikana kwa nembo yake, kama Chrome, HEY, au YouTube, hubaki na umbo lake na kuchukua rangi za mandhari.
+- _Arcade_ huchora programu hizo hizo kama sanaa ya pikseli ya 8-bit, kama kiweko cha zamani cha michezo kingefanya.
 - _Original_ huonyesha kila programu ikiwa na aikoni ambayo mtengenezaji wake aliipa.
 
 #### Kusakinisha na kutengeneza seti za aikoni
 
 Unaweza kusakinisha seti ya aikoni ambayo mtu mwingine ametengeneza kwa _Appearance > Icons > Install_ (au `omarchy icons install <git url>`), na kuiondoa tena chini ya _Appearance > Icons > Remove_. _Appearance > Icons > Update_ huleta toleo jipya zaidi la seti ulizosakinisha.
 
-Ili kutengeneza yako mwenyewe, weka aikoni zako katika `~/.config/omarchy/icons/<name>/`, faili moja kwa kila programu, iliyopewa jina kulingana na mstari wa `Icon=` wa faili ya `.desktop` ya programu (kiingilio chake cha kizindua):
+Kutengeneza yako mwenyewe, weka aikoni zako katika `~/.config/omarchy/icons/<name>/`, faili moja kwa kila programu, iliyopewa jina kulingana na mstari wa `Icon=` wa faili ya `.desktop` ya programu (kiingilio chake cha kizindua):
 
 - Faili inayoishia na `.svg` huonyeshwa kama ilivyo.
-- Faili inayoishia na `.svg.tpl` huchorwa kwa rangi za mandhari: andika `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}`, `{{ icon_shadow }}`, `{{ icon_red }}` au `{{ icon_orange }}` mahali ambapo rangi huenda.
-- Ongeza `preview.png` ili kuonyesha seti yako katika kiteua. Bila moja, Omarchy huchora hakiki kutoka kwenye aikoni zako.
+- Faili inayoishia na `.svg.tpl` huchorwa kwa rangi za mandhari: andika `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}`, `{{ icon_shadow }}`, `{{ icon_red }}` au `{{ icon_orange }}` pale ambapo rangi inapaswa kuwa.
+- Ongeza `preview.png` ili kuonyesha seti yako kwenye kichaguzi. Bila hiyo, Omarchy huchora onyesho la mapema kutokana na aikoni zako.
 
-Seti chaguo-msingi katika `/usr/share/omarchy/icons/papercraft/` ni mahali pazuri pa kuanzia. Ili kubadilisha aikoni moja ya seti chaguo-msingi, weka toleo lako katika `~/.config/omarchy/icons/papercraft/`.
+Seti ya chaguomsingi katika `/usr/share/omarchy/icons/papercraft/` ni mahali pazuri pa kuanzia. Kubadilisha aikoni moja ya seti ya chaguomsingi, weka toleo lako katika `~/.config/omarchy/icons/papercraft/`.
 
 ### Kuwasha na kuingia
 
-Skrini inayokuomba nenosiri la hifadhi yako kompyuta inapowasha, na skrini ya kuingia, pia hufuata mandhari. Kila unapobadilisha mandhari, huchukua mandharinyuma yake, maandishi, rangi ya msisitizo, na rangi nyekundu, kwa hiyo hakuna muundo tofauti wa kufungua wa kuchagua. Kwenye Mac za Apple Silicon, skrini ya nenosiri la hifadhi huhifadhi mwonekano chaguo-msingi wa Omarchy vyovyote mandhari yalivyo.
+Skrini inayokuomba nenosiri la diski yako wakati kompyuta inaanza, na skrini ya kuingia, hufuata mandhari pia. Kila unapobadilisha mandhari, huchukua mandharinyuma yake, maandishi, lafudhi, na rangi nyekundu, na picha yake mwenyewe badala ya nembo ya Omarchy kama ina hiyo, hivyo hakuna muundo tofauti wa kufungua wa kuchagua. Mandhari pia inaweza kuwa na picha kwa ajili ya skrini ya kuzima. Kwenye Mac za Apple Silicon, skrini ya nenosiri la diski hubaki na mwonekano wa chaguomsingi wa Omarchy iwe mandhari ipi.
 
-![Skrini ya nenosiri la hifadhi katika mandhari tatu, kila moja ikiwa na nembo ya Omarchy na sehemu ya nenosiri katika rangi za mandhari hayo](images/themes-login.webp)
+![Skrini ya nenosiri la diski katika mandhari tatu, kila moja ikiwa na nembo ya Omarchy na sehemu ya nenosiri katika rangi za mandhari hiyo](images/themes-login.webp)
 
 ### Mandhari
 

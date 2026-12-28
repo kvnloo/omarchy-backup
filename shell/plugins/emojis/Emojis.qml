@@ -183,11 +183,14 @@ Item {
 
     BorderSurface {
       id: card
+      shadowSection: "menu"
       width: root.cardWidth
       height: root.cardHeight
       radius: root.cornerRadius
       anchors.centerIn: parent
       color: root.background
+      fillGradient: Commons.Color.menu.backgroundGradient
+      texture: Border.texture("menu")
       borderSpec: root.borderSpec
       padding: root.contentMargin
 
@@ -247,7 +250,7 @@ Item {
         anchors.leftMargin: card.contentLeftInset
         spacing: root.contentSpacing
 
-        Rectangle {
+        CornerRectangle {
           width: parent.width
           height: root.headerHeight
           radius: root.cornerRadius
@@ -294,7 +297,7 @@ Item {
               }
             }
 
-            delegate: Rectangle {
+            delegate: CornerRectangle {
               required property int index
               required property var modelData
 
@@ -304,6 +307,7 @@ Item {
               height: root.cellHeight
               radius: root.cornerRadius
               color: hasCursor ? root.selectedBackground : "transparent"
+              fillGradient: hasCursor ? Commons.Color.menu.selectedBackgroundGradient : null
 
               Text {
                 textFormat: Text.PlainText

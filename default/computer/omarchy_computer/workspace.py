@@ -7,16 +7,22 @@ import json
 import os
 import shlex
 import shutil
+import signal
 import subprocess
+import sys
 import time
 from pathlib import Path
 
 from . import hypr
+from .asking import agent
 from .errors import ComputerError, Usage
 
 NAME = hypr.AGENT_WORKSPACE.removeprefix("special:")
 INTERPRETERS = {"python", "python3", "bash", "sh", "zsh", "fish", "node", "perl", "ruby", "lua"}
 CHROMIUM = {"chromium", "chromium-browser", "google-chrome", "google-chrome-stable", "brave", "brave-browser"}
+# As in cmd/omarchy-computer/chromium.go.
+BROWSERS = {"chromium.desktop": "chromium", "google-chrome.desktop": "google-chrome-stable", "brave-browser.desktop": "brave",
+            "brave-origin.desktop": "brave-origin", "microsoft-edge.desktop": "microsoft-edge-stable"}
 # A hidden Chromium otherwise stops its pages, and only an instance of its own lands on the agent's workspace.
 CHROMIUM_FLAGS = ["--force-renderer-accessibility", "--disable-renderer-backgrounding",
                   "--disable-backgrounding-occluded-windows", "--disable-background-timer-throttling", "--no-first-run"]
@@ -56,6 +62,15 @@ def command_line(argv: list, own_profile: bool) -> list:
   return list(argv)
 
 
+def _browser() -> str:
+  """The person's default browser, or where it cannot be driven, as with Firefox, the first installed that can."""
+  default = subprocess.run(["omarchy-cmd-default-browser"], capture_output=True, text=True).stdout.strip()
+  for name in (BROWSERS.get(default), *BROWSERS.values()):
+    if name and shutil.which(name):
+      return name
+  raise ComputerError("No Chrome, Chromium, Brave or Edge is installed for this web app")
+
+
 def desktop_command(desktop_id: str, own_profile: bool) -> list:
   if not own_profile:
     return ["gtk-launch", "--", desktop_id]
@@ -73,9 +88,8 @@ def desktop_command(desktop_id: str, own_profile: bool) -> list:
   argv = [argv[0], *(arg.replace("%%", "%") for arg in args)]
   program = os.path.basename(argv[0])
   if program == "omarchy-launch-webapp":
-    from .browserd import binary
     if len(argv) == 2 and argv[1].startswith(("https://", "http://")):
-      return [binary(), f"--app={argv[1]}"]
+      return [_browser(), f"--app={argv[1]}"]
     raise ComputerError("This web app needs a single HTTP or HTTPS address. Ask to use the person's screen")
   if program == "omarchy-launch-browser":
     try:
@@ -207,13 +221,41 @@ def _make_current(window: dict) -> None:
   os.replace(partial, refs)
 
 
-def _notify(title: str, body: str, button: str) -> None:
+def _notification_server() -> str:
+  return subprocess.run(["busctl", "--user", "call", "org.freedesktop.DBus", "/org/freedesktop/DBus",
+                         "org.freedesktop.DBus", "GetNameOwner", "s", "org.freedesktop.Notifications"],
+                        capture_output=True, text=True, timeout=10).stdout.strip()
+
+
+def _notify(title: str, body: str, button: str, wait: bool = True) -> tuple[str, str]:
   try:
-    subprocess.run(["omarchy-notification-send", "-u", "critical", "-g", "󰚩", "--body-text", body,
-                    title, "--action", button, "omarchy-agent-computer", "show"],
-                   check=True, capture_output=True, timeout=10)
+    server = _notification_server() if wait else ""
+    flags = ["--transient"] if wait else []
+    sent = subprocess.run(["omarchy-notification-send", "-p", *flags, "-u", "critical", "-g", agent()[0], "--body-text", body,
+                           title, "--action", button, "omarchy-agent-computer", "show"],
+                          check=True, capture_output=True, text=True, timeout=10)
+    return server, sent.stdout.strip()
   except (OSError, subprocess.SubprocessError) as e:
     raise ComputerError(f"Could not notify the person: {e}")
+
+
+def _dismiss(request: tuple[str, str]) -> None:
+  # Two requests can have the same title, and a restarted shell reuses ids.
+  server, ident = request
+  if server and server == _notification_server():
+    subprocess.run(["omarchy-shell", "-q", "notifications", "dismissId", ident], capture_output=True, timeout=10)
+
+
+@contextlib.contextmanager
+def request(title: str, body: str, button: str):
+  notice = _notify(title, body, button)
+  previous = signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+  try:
+    yield
+  finally:
+    signal.signal(signal.SIGTERM, previous)
+    with contextlib.suppress(OSError, subprocess.SubprocessError):
+      _dismiss(notice)
 
 
 def borrow(reason: str, timeout: float = 300.0) -> dict:
@@ -222,13 +264,13 @@ def borrow(reason: str, timeout: float = 300.0) -> dict:
   if not reason.strip():
     raise Usage("Say what you need the screen for")
   if not shown_on():
-    _notify("Agent needs your screen", f"{reason}. Your pointer will move while it works: Super + U takes the screen back.", "Lend")
-    deadline = time.monotonic() + timeout
-    while not (lent := shown_on() is not None) and time.monotonic() < deadline:
-      time.sleep(0.3)
+    body = f"{reason}. Your pointer will move while it works: Super + U takes the screen back."
     # Taken away either way: once lent, a click on the agent's window would land on it; once given up on, its Lend
     # button would put the workspace up for a request nobody is waiting on.
-    subprocess.run(["omarchy-notification-dismiss", "Agent needs your screen"], capture_output=True, timeout=10)
+    with request(f"{agent()[1]} needs your screen", body, "Lend"):
+      deadline = time.monotonic() + timeout
+      while not (lent := shown_on() is not None) and time.monotonic() < deadline:
+        time.sleep(0.3)
     if not lent:
       return {"borrowed": False, "reason": reason}
   return {"borrowed": True, "reason": reason}
@@ -239,20 +281,22 @@ def ask(message: str, wait: bool = False, timeout: float = 600.0) -> dict:
   once they have shown it and hidden it again, or at the timeout."""
   if not message.strip():
     raise Usage("Say what you need from the person")
-  _notify("Agent needs you", message, "Show")
+  title = f"{agent()[1]} needs you"
   result = {"asked": message}
   if not wait:
+    _notify(title, message, "Show", wait=False)
     return result
   # Only a showing that starts after the ask counts, then its hiding: a workspace already up that the person
   # puts away may not have been looked at for this.
-  deadline, hidden_since, seen = time.monotonic() + timeout, shown_on() is None, False
-  while time.monotonic() < deadline:
-    shown = shown_on() is not None
-    if not shown:
-      if seen:
-        return {**result, "answered": True}
-      hidden_since = True
-    elif hidden_since:
-      seen = True
-    time.sleep(0.5)
+  with request(title, message, "Show"):
+    deadline, hidden_since, seen = time.monotonic() + timeout, shown_on() is None, False
+    while time.monotonic() < deadline:
+      shown = shown_on() is not None
+      if not shown:
+        if seen:
+          return {**result, "answered": True}
+        hidden_since = True
+      elif hidden_since:
+        seen = True
+      time.sleep(0.5)
   return {**result, "answered": False, "seen": seen}
