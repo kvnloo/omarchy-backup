@@ -8,11 +8,7 @@ system.
 Two Arch packages are built from this one repo (PKGBUILDs live in the
 separate `omarchy-pkgs` repository, under `pkgbuilds/`):
 
-- **`omarchy`** — runtime binaries (`bin/`, including `bin/omarchy-dev-*`),
-  install/finalize scripts (`install/`), migrations, themes, and the
-  Quickshell desktop (`shell/`). Also builds compiled Go cores under `cmd/`
-  (such as `cmd/omarchy-theme/` -> `omarchy-theme-core`; `omarchy dev link`
-  builds them into the checkout's `bin/`). Depends on `omarchy-settings`.
+- **`omarchy`** — runtime binaries (`bin/`, including `bin/omarchy-dev-*`), install/finalize scripts (`install/`), migrations, themes, and the Quickshell desktop (`shell/`). Also builds compiled Go and Rust cores under `cmd/` (such as `cmd/omarchy-theme/` -> `omarchy-theme-core`, and `cmd/omarchy-dropbox-status/` -> `omarchy-dropbox-status-core` invoked by `shell/plugins/panels/dropbox/status.sh` with fallback to `status.py`; `omarchy dev link` builds them into the checkout's `bin/`). Depends on `omarchy-settings`.
 - **`omarchy-settings`** — everything that has to be on the target *before*
   the omarchy package installs (specifically before `useradd -m` and the
   limine bootloader install): all `/etc/skel/**`, `/etc/` drop-ins,
