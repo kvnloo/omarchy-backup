@@ -16,10 +16,12 @@ import (
 	"regexp"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
 	"time"
+	"unicode"
 	"unsafe"
 )
 
@@ -149,12 +151,23 @@ func cmdSet(args []string, cio cmdIO) error {
 
 	userDir := filepath.Join(userThemesPath, themeName)
 	if themeCameFromARepo(userDir) {
-		ignored, err := stageInstalledTheme(userDir, nextTheme, cio)
+		ignored, ignoredStills, err := stageInstalledTheme(userDir, nextTheme, cio)
 		if err != nil {
 			return err
 		}
+		if len(ignoredStills) > 0 {
+			fmt.Fprintf(cio.stderr, "Not usable as wallpapers in %s:\n", userDir)
+			for _, item := range ignoredStills {
+				fmt.Fprintf(cio.stderr, "  %s\n", item)
+			}
+			fmt.Fprintln(cio.stderr, "A theme installed from a git repo can bring JPEG, PNG, GIF, BMP and WebP images, up to 16384 pixels a side and 256 MB decoded.")
+		}
 		if len(ignored) > 0 {
-			fmt.Fprintf(cio.stderr, "Ignored in %s: %s\n", userDir, strings.Join(ignored, " "))
+			quoted := make([]string, len(ignored))
+			for i, name := range ignored {
+				quoted[i] = quoteTerminalPath(name)
+			}
+			fmt.Fprintf(cio.stderr, "Ignored in %s: %s\n", userDir, strings.Join(quoted, " "))
 			fmt.Fprintln(cio.stderr, "A theme installed from a git repo cannot supply Lua, a terminal config, or vscode.json. It can set those looks in theme.toml.")
 		}
 	} else if err := copyOptionalDir(userDir, nextTheme, copyPolicy{skipTopDots: true}); err != nil {
@@ -468,11 +481,12 @@ func swapDirWith(nextDir, currentDir string, exchangeFn, renameFn func(string, s
 // --- Unified staging traversal and git-installed theme guards ---
 
 type copyPolicy struct {
-	skipTopDots    bool // skip dot-entries at depth 0
-	skipNestedDots bool // skip dot-entries at depth > 0
-	noClobber      bool // do not overwrite existing destination entries
-	rejectSymlinks bool // skip symlinks at every depth (git-installed themes)
-	denyInstalled  bool // skip Lua, terminal configs, and vscode.json recursively
+	skipTopDots    bool      // skip dot-entries at depth 0
+	skipNestedDots bool      // skip dot-entries at depth > 0
+	noClobber      bool      // do not overwrite existing destination entries
+	rejectSymlinks bool      // skip symlinks at every depth (git-installed themes)
+	denyInstalled  bool      // skip Lua, terminal configs, and vscode.json recursively
+	stills         *[]string // collect backgrounds/ stills instead of copying them directly
 }
 
 func themeCameFromARepo(source string) bool {
@@ -633,6 +647,14 @@ func copyTree(srcDir, dstDir string, policy copyPolicy) ([]string, error) {
 			}
 
 			if info.Mode().IsRegular() {
+				if policy.stills != nil && strings.HasPrefix(relPath, "backgrounds/") && !reVideoExt.MatchString(name) {
+					// The shell would decode this one, so only its cleaned copy is staged.
+					if err := os.Remove(dstPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+						return err
+					}
+					*policy.stills = append(*policy.stills, relPath)
+					continue
+				}
 				if policy.noClobber {
 					if _, err := os.Lstat(dstPath); err == nil {
 						continue
@@ -654,15 +676,78 @@ func copyTree(srcDir, dstDir string, policy copyPolicy) ([]string, error) {
 	return ignored, nil
 }
 
-func stageInstalledTheme(source, dest string, cio cmdIO) ([]string, error) {
+// quoteTerminalPath wraps a theme-chosen path so control codes cannot reach
+// the terminal. Plain printable paths get single quotes, matching bash ${var@Q}.
+func quoteTerminalPath(s string) string {
+	for _, r := range s {
+		if r == '\'' || !unicode.IsPrint(r) {
+			return strconv.Quote(s)
+		}
+	}
+	return "'" + s + "'"
+}
+
+// stageInstalledStills stages a cleaned copy of each wallpaper under its own
+// name, since intros and the remembered choice go by that. An original is never
+// staged, so whatever goes wrong here can only leave a wallpaper out.
+func stageInstalledStills(source, dest string, stills []string) []string {
+	if len(stills) == 0 {
+		return nil
+	}
+
+	reasons := make([]string, len(stills))
+	workers := min(4, len(stills))
+	jobs := make(chan int, len(stills))
+	for i := range stills {
+		jobs <- i
+	}
+	close(jobs)
+
+	var wg sync.WaitGroup
+	wg.Add(workers)
+	for range workers {
+		go func() {
+			defer wg.Done()
+			for i := range jobs {
+				rel := stills[i]
+				cmd := exec.Command("omarchy-theme-bg-clean", filepath.Join(source, rel), filepath.Join(dest, rel))
+				out, err := cmd.CombinedOutput()
+				if err != nil {
+					reason := strings.TrimSpace(string(out))
+					if line, _, ok := strings.Cut(reason, "\n"); ok {
+						reason = line
+					}
+					reasons[i] = reason
+				}
+			}
+		}()
+	}
+	wg.Wait()
+
+	var ignored []string
+	for i, rel := range stills {
+		if !isRegularFile(filepath.Join(dest, rel)) && !isThemeDocFile(filepath.Base(rel)) {
+			reason := reasons[i]
+			if reason == "" {
+				reason = "it was not checked"
+			}
+			ignored = append(ignored, fmt.Sprintf("%s: %s", quoteTerminalPath(rel), reason))
+		}
+	}
+	return ignored
+}
+
+func stageInstalledTheme(source, dest string, cio cmdIO) ([]string, []string, error) {
+	var stills []string
 	ignored, err := copyTree(source, dest, copyPolicy{
 		skipTopDots:    true,
 		skipNestedDots: true,
 		rejectSymlinks: true,
 		denyInstalled:  true,
+		stills:         &stills,
 	})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	// Recover colors.toml from alacritty.toml without staging alacritty.toml itself.
@@ -671,23 +756,25 @@ func stageInstalledTheme(source, dest string, cio cmdIO) ([]string, error) {
 	if !isRegularFile(colorsDst) && isRegularFile(alacrittySrc) && !isSymlink(alacrittySrc) {
 		scratch, err := os.MkdirTemp("", "omarchy-alacritty-*")
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		defer os.RemoveAll(scratch)
 		if err := copyFile(alacrittySrc, filepath.Join(scratch, "alacritty.toml")); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if err := runOrSelf("omarchy-theme-colors-from-alacritty", []string{scratch}, cmdColorsFromAlacritty, cio); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		generated := filepath.Join(scratch, "colors.toml")
 		if isRegularFile(generated) {
 			if err := copyFile(generated, colorsDst); err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 		}
 	}
-	return ignored, nil
+
+	ignoredStills := stageInstalledStills(source, dest, stills)
+	return ignored, ignoredStills, nil
 }
 
 // --- Background memory, selection, snapshots, and shell IPC ---
