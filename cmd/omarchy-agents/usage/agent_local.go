@@ -208,22 +208,11 @@ func collectLocal(opts CollectOptions) (map[string]any, error) {
 		piRows, piOK := ScanPiSessions(opts.Snapshot, cls.acceptsPi, nil)
 		dbRows, dbOK := ScanOpenCode(opts.Snapshot, cls.acceptsOpenCode)
 		routedRows, routedOK := ScanRouted(opts.Snapshot, "local", maxAge > 0)
-		for _, list := range [][]UsageRow{piRows, dbRows, routedRows} {
-			for _, r := range list {
-				st.AddRow(r, localModelName(r.Model))
-			}
-		}
-
-		// Harnesses: hermes, kimi, qwen, vibe
 		hRows, hUnreadable := HermesHarnessRows(opts.Snapshot, "local")
 		kRows, kOK := KimiHarnessRows(opts.Snapshot, "local")
 		qRows, qOK := QwenHarnessRows(opts.Snapshot, "local")
 		vRows, vOK := VibeHarnessRows(opts.Snapshot, "local")
-		for _, list := range [][]UsageRow{hRows, kRows, qRows, vRows} {
-			for _, r := range list {
-				st.AddRow(r, localModelName(r.Model))
-			}
-		}
+		addRows(st, localModelName, piRows, dbRows, routedRows, hRows, kRows, qRows, vRows)
 
 		return st.Snapshot(), codexOK && piOK && dbOK && routedOK && len(hUnreadable) == 0 && kOK && qOK && vOK
 	}, match)
@@ -236,8 +225,6 @@ func collectLocal(opts CollectOptions) (map[string]any, error) {
 		"ready":         inUse,
 		"hasLocalStats": inUse,
 	})
-	for k, v := range stats {
-		rec[k] = v
-	}
+	mergeInto(rec, stats)
 	return rec, nil
 }
